@@ -6,14 +6,11 @@ import { Layers, ZoomIn, ZoomOut, RotateCcw, Eye, ShieldCheck, AlertCircle, Spar
 
 // Create custom crop symbol icon with emoji, status color badge, and shadow
 // Green: Healthy, Yellow: Moderate, Red: Critical, Orange: Not Verified, Dark red: Disease Detected
-function createCropMarkerIcon(emoji, statusColor, isSelected, zoom = 13) {
-  const size = isSelected ? 38 : zoom >= 14 ? 32 : zoom >= 12 ? 22 : 14;
-  const fontSize = isSelected ? 18 : zoom >= 14 ? 15 : zoom >= 12 ? 11 : 8;
-  const borderWidth = isSelected ? 3 : zoom >= 12 ? 2 : 1;
+function createCropMarkerIcon(statusColor, isSelected) {
+  const size = isSelected ? 18 : 11;
   const borderStyle = isSelected
-    ? `border: ${borderWidth}px solid #facc15; transform: scale(1.2); z-index: 1000;`
-    : `border: ${borderWidth}px solid rgba(255,255,255,0.9);`;
-  const displayEmoji = zoom >= 12 || isSelected ? (emoji || '🌱') : '';
+    ? 'border: 2.5px solid #facc15; transform: scale(1.25); z-index: 1000;'
+    : 'border: 1.5px solid rgba(255,255,255,0.92);';
   const bgColor = statusColor || '#10b981';
 
   return new L.DivIcon({
@@ -24,21 +21,41 @@ function createCropMarkerIcon(emoji, statusColor, isSelected, zoom = 13) {
         width: ${size}px;
         height: ${size}px;
         border-radius: 50%;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.45);
+        transition: transform 0.15s ease;
+        ${borderStyle}
+      "></div>
+    `,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2 - 4]
+  });
+}
+
+function createClusterIcon(count) {
+  const size = count >= 100 ? 36 : count >= 20 ? 30 : 26;
+  return new L.DivIcon({
+    className: 'custom-cluster-marker',
+    html: `
+      <div style="
+        background: rgba(15, 23, 42, 0.86);
+        backdrop-filter: blur(4px);
+        color: #f8fafc;
+        width: ${size}px;
+        height: ${size}px;
+        border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.35);
-        font-size: ${fontSize}px;
-        line-height: 1;
-        transition: all 0.2s ease;
-        ${borderStyle}
-      ">
-        <span style="display:inline-block; user-select:none;">${displayEmoji}</span>
-      </div>
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        border: 1.5px solid rgba(52, 211, 153, 0.85);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      ">${count}</div>
     `,
     iconSize: [size, size],
-    iconAnchor: [size / 2, size],
-    popupAnchor: [0, -size]
+    iconAnchor: [size / 2, size / 2]
   });
 }
 
@@ -52,13 +69,17 @@ function MapFlyTo({ center, zoom = 14 }) {
   return null;
 }
 
-function MapMoveTracker({ onMove }) {
+function MapMoveTracker({ onMove, onZoom }) {
   useMapEvents({
     moveend: (e) => {
       const c = e.target.getCenter();
       if (c && typeof c.lat === 'number' && typeof c.lng === 'number') {
         onMove([c.lat, c.lng]);
       }
+      if (onZoom) onZoom(e.target.getZoom());
+    },
+    zoomend: (e) => {
+      if (onZoom) onZoom(e.target.getZoom());
     }
   });
   return null;
@@ -132,6 +153,35 @@ export default function AdminCropMap({
     }
   };
 
+  // Intelligent zoom-based spatial clustering
+  const { clusters, singles } = useMemo(() => {
+    const valid = markers.filter(m => m && m.lat && m.lng && !isNaN(m.lat) && !isNaN(m.lng));
+    if (zoomLevel >= 14) {
+      return { clusters: [], singles: valid };
+    }
+    const cellSize = 0.04 / Math.pow(2, Math.max(0, zoomLevel - 10));
+    const grid = new Map();
+    for (const m of valid) {
+      const lat = Number(m.lat);
+      const lng = Number(m.lng);
+      const key = `${Math.floor(lat / cellSize)}_${Math.floor(lng / cellSize)}`;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(m);
+    }
+    const nextClusters = [];
+    const nextSingles = [];
+    for (const [key, items] of grid.entries()) {
+      if (items.length === 1) {
+        nextSingles.push(items[0]);
+      } else {
+        const avgLat = items.reduce((s, i) => s + Number(i.lat), 0) / items.length;
+        const avgLng = items.reduce((s, i) => s + Number(i.lng), 0) / items.length;
+        nextClusters.push({ key, lat: avgLat, lng: avgLng, count: items.length });
+      }
+    }
+    return { clusters: nextClusters, singles: nextSingles };
+  }, [markers, zoomLevel]);
+
   return (
     <div className="relative w-full h-[620px] rounded-3xl overflow-hidden shadow-sm border border-slate-200 bg-slate-900">
       <MapContainer
@@ -143,7 +193,7 @@ export default function AdminCropMap({
         style={{ background: '#0f172a' }}
       >
         <MapFlyTo center={mapCenter} zoom={zoomLevel} />
-        <MapMoveTracker onMove={setLiveFocus} />
+        <MapMoveTracker onMove={setLiveFocus} onZoom={setZoomLevel} />
 
         {/* Base Tile Layer */}
         {mapLayer === 'satellite' ? (
@@ -184,14 +234,30 @@ export default function AdminCropMap({
           />
         )}
 
-        {/* Interactive Crop Markers */}
-        {markers.filter(m => m && m.lat && m.lng && !isNaN(m.lat) && !isNaN(m.lng)).map((m) => {
+        {/* Clustered Markers (Low / Medium Zoom) */}
+        {clusters.map((cl) => (
+          <Marker
+            key={`cluster-${cl.key}`}
+            position={[cl.lat, cl.lng]}
+            icon={createClusterIcon(cl.count)}
+            eventHandlers={{
+              click: () => {
+                setMapCenter([cl.lat, cl.lng]);
+                setLiveFocus([cl.lat, cl.lng]);
+                setZoomLevel((z) => Math.min(16, z + 2));
+              }
+            }}
+          />
+        ))}
+
+        {/* Interactive Crop Markers (Minimal Circular Dots) */}
+        {singles.map((m) => {
           const isSelected = selectedRecord?.id === m.id;
           return (
             <Marker
               key={m.id || `marker-${m.lat}-${m.lng}`}
               position={[Number(m.lat), Number(m.lng)]}
-              icon={createCropMarkerIcon(m.crop_emoji, m.marker_color || m.crop_color, isSelected)}
+              icon={createCropMarkerIcon(m.marker_color || m.crop_color, isSelected)}
               eventHandlers={{
                 click: () => handleMarkerClick(m)
               }}
