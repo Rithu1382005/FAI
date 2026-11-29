@@ -243,19 +243,37 @@ export default function AdminVoiceAssistant({
           return;
         }
         setAgentState('TRANSCRIBING');
+        let whisperSucceeded = false;
         try {
           const res = await api.adminVoiceGisTranscribe(blob, voiceLang);
-          if (res?.transcript) {
-            await handleVoiceQuery(res.transcript, res.provider || 'Whisper (Groq)');
-          } else {
-            setAgentState('ERROR');
+          if (res && res.transcript && res.transcript.trim()) {
+            whisperSucceeded = true;
+            await handleVoiceQuery(res.transcript.trim(), res.provider || 'Whisper (Groq)');
+            return;
           }
-        } catch (err) {
-          setAgentState('ERROR');
-          setMessages((prev) => [
-            ...prev,
-            { role: 'assistant', text: 'Whisper transcription failed. Please type your query below.', lang: 'en' }
-          ]);
+        } catch (_whisperErr) {
+          // Fall through to browser STT
+        }
+        if (!whisperSucceeded) {
+          const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRecognitionAPI) {
+            setAgentState('LISTENING');
+            setMessages((prev) => [...prev, { role: 'assistant', text: 'Using browser speech recognition. Speak now.', lang: 'en' }]);
+            const recognition = new SpeechRecognitionAPI();
+            recognition.lang = voiceLang === 'ta' ? 'ta-IN' : 'en-IN';
+            recognition.interimResults = false;
+            let gotFallbackResult = false;
+            recognition.onresult = (event) => {
+              const t = event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript;
+              if (t && t.trim()) { gotFallbackResult = true; handleVoiceQuery(t.trim(), 'Browser STT'); }
+            };
+            recognition.onerror = () => { if (!gotFallbackResult) setAgentState('IDLE'); };
+            recognition.onend = () => { if (!gotFallbackResult) setAgentState('IDLE'); };
+            recognition.start();
+          } else {
+            setMessages((prev) => [...prev, { role: 'assistant', text: 'Voice recognition unavailable. Please type your query.', lang: 'en' }]);
+            setAgentState('IDLE');
+          }
         }
       };
 
