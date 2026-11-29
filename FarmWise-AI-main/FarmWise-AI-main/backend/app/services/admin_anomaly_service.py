@@ -675,6 +675,21 @@ def run_full_anomaly_detection(
     all_anomalies.extend(_detect_verification_anomaly(records))
     all_anomalies.extend(_detect_statistical_outliers(records))
 
+    # Integrate Field Evidence Trust signals (kept separate from crop disease stats)
+    try:
+        from app.services.field_evidence_trust_service import get_evidence_anomaly_signals
+        ev_anomalies = get_evidence_anomaly_signals()
+        for ea in ev_anomalies:
+            if district and district != "ALL" and ea.get("district") != district:
+                continue
+            if village and village != "ALL" and ea.get("village") != village:
+                continue
+            if crop and crop != "ALL" and ea.get("crop") != crop:
+                continue
+            all_anomalies.append(ea)
+    except Exception:
+        pass
+
     # Apply in-memory status overrides
     for a in all_anomalies:
         override = _anomaly_status_store.get(a["id"])

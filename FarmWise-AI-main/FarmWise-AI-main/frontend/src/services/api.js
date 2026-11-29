@@ -2068,4 +2068,74 @@ If the question is in English, reply in English.`;
     );
     return res.data;
   },
+
+  // ─── FIELD EVIDENCE TRUST ENGINE APIS ───
+  async createCaptureSession(payload = {}) {
+    const res = await axios.post(`${API_BASE}/evidence-trust/sessions`, payload, { timeout: 15000 });
+    return res.data;
+  },
+
+  async issueCaptureChallenge(sessionId, userId = 'farmer_user') {
+    const res = await axios.post(
+      `${API_BASE}/evidence-trust/challenges`,
+      { session_id: sessionId, user_id: userId },
+      { timeout: 15000 }
+    );
+    return res.data;
+  },
+
+  async submitFieldEvidence(formData) {
+    const res = await axios.post(`${API_BASE}/evidence-trust/submit`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 30000,
+    });
+    return res.data;
+  },
+
+  async getTrustDashboard() {
+    const res = await axios.get(`${API_BASE}/admin/evidence-trust/dashboard`, {
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 15000,
+    });
+    return res.data;
+  },
+
+  async getTrustEvidenceList(params = {}) {
+    const res = await axios.get(`${API_BASE}/admin/evidence-trust/list`, {
+      params,
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 15000,
+    });
+    return res.data;
+  },
+
+  async getTrustMapMarkers(params = {}) {
+    const res = await axios.get(`${API_BASE}/admin/evidence-trust/map`, {
+      params,
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 15000,
+    });
+    return res.data;
+  },
+
+  async getTrustEvidenceDetail(evidenceId) {
+    const res = await axios.get(`${API_BASE}/admin/evidence-trust/evidence/${evidenceId}`, {
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 15000,
+    });
+    return res.data;
+  },
+
+  async reviewTrustEvidence(evidenceId, action, note = '', reviewerId = 'admin_reviewer') {
+    const res = await axios.post(
+      `${API_BASE}/admin/evidence-trust/evidence/${evidenceId}/review`,
+      { action, note, reviewer_id: reviewerId },
+      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 15000 }
+    );
+    return res.data;
+  },
+
+  getTrustImageUrl(evidenceId, kind = 'preview') {
+    return `${API_BASE}/admin/evidence-trust/evidence/${evidenceId}/image?kind=${kind}`;
+  },
 };

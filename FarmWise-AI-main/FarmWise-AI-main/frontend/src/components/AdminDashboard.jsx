@@ -14,10 +14,12 @@ import AdminRecordDetailModal from './AdminRecordDetailModal';
 import AdminVoiceAssistant from './AdminVoiceAssistant';
 import AdminAnalyticsDashboard from './AdminAnalyticsDashboard';
 import AdminAnomalyDetector from './AdminAnomalyDetector';
+import AdminFieldEvidenceTrust from './AdminFieldEvidenceTrust';
 
 const ADMIN_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
   { id: 'anomaly', label: 'Anomaly Intelligence', icon: ShieldAlert },
+  { id: 'evidence_trust', label: 'Field Evidence Trust', icon: ShieldCheck },
 ];
 
 export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
@@ -276,6 +278,9 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
 
       {/* Anomaly Detector Tab */}
       {activeTab === 'anomaly' && <AdminAnomalyDetector />}
+
+      {/* Field Evidence Trust Engine Tab */}
+      {activeTab === 'evidence_trust' && <AdminFieldEvidenceTrust />}
 
       {/* Main Dashboard Tab */}
       {activeTab === 'dashboard' && (

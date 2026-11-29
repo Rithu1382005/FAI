@@ -820,6 +820,226 @@ async def admin_voice_gis_tts(
 
     raise HTTPException(status_code=502, detail="TTS returned empty audio.")
 
+
+# ---------------------------------------------------------
+# FIELD EVIDENCE TRUST ENGINE APIS
+# ---------------------------------------------------------
+from app.services.field_evidence_trust_service import (
+    create_capture_session,
+    issue_capture_challenge,
+    get_capture_session,
+    submit_and_evaluate_evidence,
+    get_trust_dashboard_metrics,
+    list_evidence_records,
+    get_evidence_detail,
+    get_trust_map_markers,
+    apply_reviewer_action,
+    get_private_evidence_file_path,
+)
+from app.services.trust_policy import get_policy_summary
+
+
+class CaptureSessionCreateRequest(BaseModel):
+    user_id: str = "farmer_user"
+    capture_mode: str = "LIVE_VERIFIED_CAPTURE"
+    survey_record_id: Optional[str] = None
+    field_officer_id: Optional[str] = None
+    expected_lat: Optional[float] = None
+    expected_lng: Optional[float] = None
+    district: Optional[str] = None
+    taluk: Optional[str] = None
+    village: Optional[str] = None
+    crop_context: Optional[str] = None
+
+
+class CaptureChallengeRequest(BaseModel):
+    session_id: str
+    user_id: str = "farmer_user"
+
+
+class EvidenceReviewerActionRequest(BaseModel):
+    action: str
+    note: str = ""
+    reviewer_id: str = "admin_reviewer"
+
+
+@app.post("/api/evidence-trust/sessions")
+def api_create_capture_session(payload: CaptureSessionCreateRequest):
+    """Create an authorized survey capture session."""
+    try:
+        return create_capture_session(
+            user_id=payload.user_id,
+            capture_mode=payload.capture_mode,
+            survey_record_id=payload.survey_record_id,
+            field_officer_id=payload.field_officer_id,
+            expected_lat=payload.expected_lat,
+            expected_lng=payload.expected_lng,
+            district=payload.district,
+            taluk=payload.taluk,
+            village=payload.village,
+            crop_context=payload.crop_context,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/evidence-trust/challenges")
+def api_issue_capture_challenge(payload: CaptureChallengeRequest):
+    """Issue a short-lived single-use capture challenge bound to session and user."""
+    try:
+        return issue_capture_challenge(session_id=payload.session_id, user_id=payload.user_id)
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/evidence-trust/sessions/{session_id}")
+def api_get_capture_session(session_id: str):
+    sess = get_capture_session(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Capture session not found")
+    return sess
+
+
+@app.post("/api/evidence-trust/submit")
+async def api_submit_field_evidence(
+    image: UploadFile = File(...),
+    user_id: str = Form("farmer_user"),
+    capture_mode: str = Form("GALLERY_UPLOAD"),
+    session_id: Optional[str] = Form(None),
+    challenge_id: Optional[str] = Form(None),
+    nonce: Optional[str] = Form(None),
+    survey_record_id: Optional[str] = Form(None),
+    field_officer_id: Optional[str] = Form(None),
+    capture_lat: Optional[float] = Form(None),
+    capture_lng: Optional[float] = Form(None),
+    capture_accuracy_m: Optional[float] = Form(None),
+    capture_timestamp: Optional[str] = Form(None),
+    district: Optional[str] = Form(None),
+    taluk: Optional[str] = Form(None),
+    village: Optional[str] = Form(None),
+    crop_name: Optional[str] = Form(None),
+    disease_status: Optional[str] = Form(None),
+):
+    """Submit field evidence (live capture or gallery upload) for backend trust evaluation."""
+    raw_bytes = await image.read()
+    try:
+        return submit_and_evaluate_evidence(
+            raw_image_bytes=raw_bytes,
+            user_id=user_id,
+            capture_mode=capture_mode,
+            session_id=session_id,
+            challenge_id=challenge_id,
+            nonce=nonce,
+            survey_record_id=survey_record_id,
+            field_officer_id=field_officer_id,
+            capture_lat=capture_lat,
+            capture_lng=capture_lng,
+            capture_accuracy_m=capture_accuracy_m,
+            capture_timestamp=capture_timestamp,
+            district=district,
+            taluk=taluk,
+            village=village,
+            crop_name=crop_name,
+            disease_status=disease_status,
+            declared_mime=image.content_type,
+        )
+    except PermissionError as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/admin/evidence-trust/policy")
+def api_admin_trust_policy(_admin: str = Depends(require_admin)):
+    return get_policy_summary()
+
+
+@app.get("/api/admin/evidence-trust/dashboard")
+def api_admin_trust_dashboard(_admin: str = Depends(require_admin)):
+    return get_trust_dashboard_metrics()
+
+
+@app.get("/api/admin/evidence-trust/list")
+def api_admin_trust_list(
+    district: Optional[str] = Query(default=None),
+    village: Optional[str] = Query(default=None),
+    crop: Optional[str] = Query(default=None),
+    capture_mode: Optional[str] = Query(default=None),
+    verification_outcome: Optional[str] = Query(default=None),
+    reviewer_status: Optional[str] = Query(default=None),
+    min_risk: Optional[int] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    _admin: str = Depends(require_admin),
+):
+    return list_evidence_records(
+        district=district,
+        village=village,
+        crop=crop,
+        capture_mode=capture_mode,
+        verification_outcome=verification_outcome,
+        reviewer_status=reviewer_status,
+        min_risk=min_risk,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@app.get("/api/admin/evidence-trust/map")
+def api_admin_trust_map(
+    district: Optional[str] = Query(default=None),
+    verification_outcome: Optional[str] = Query(default=None),
+    capture_mode: Optional[str] = Query(default=None),
+    _admin: str = Depends(require_admin),
+):
+    return get_trust_map_markers(
+        district=district,
+        verification_outcome=verification_outcome,
+        capture_mode=capture_mode,
+    )
+
+
+@app.get("/api/admin/evidence-trust/evidence/{evidence_id}")
+def api_admin_trust_detail(evidence_id: str, _admin: str = Depends(require_admin)):
+    detail = get_evidence_detail(evidence_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Evidence record not found")
+    return detail
+
+
+@app.get("/api/admin/evidence-trust/evidence/{evidence_id}/image")
+def api_admin_trust_image(
+    evidence_id: str,
+    kind: str = Query(default="preview"),
+    _admin: str = Depends(require_admin),
+):
+    """Serve private evidence image (preview or original) only to authorized admin/reviewers."""
+    res = get_private_evidence_file_path(evidence_id, kind=kind)
+    if not res:
+        raise HTTPException(status_code=404, detail="Evidence image not found")
+    path, media_type = res
+    return FileResponse(path, media_type=media_type)
+
+
+@app.post("/api/admin/evidence-trust/evidence/{evidence_id}/review")
+def api_admin_trust_review(
+    evidence_id: str,
+    payload: EvidenceReviewerActionRequest,
+    _admin: str = Depends(require_admin),
+):
+    try:
+        return apply_reviewer_action(
+            evidence_id=evidence_id,
+            reviewer_id=payload.reviewer_id,
+            action=payload.action,
+            note=payload.note,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 # Mount Frontend static build if present
 frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if frontend_dist.exists():
