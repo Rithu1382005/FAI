@@ -13,3 +13,4 @@ anthropic>=0.18.0
 langgraph>=0.0.26
 langchain-core>=0.1.30
 pillow>=10.2.0
+edge-tts>=7.0.0

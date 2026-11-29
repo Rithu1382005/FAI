@@ -1992,7 +1992,7 @@ If the question is in English, reply in English.`;
     return res.data;
   },
 
-  async adminVoiceGisTranscribe(audioBlob, language = 'en', signal = null) {
+  async adminVoiceGisTranscribe(audioBlob, language = 'auto', signal = null) {
     const formData = new FormData();
     formData.append('audio', audioBlob, 'voice.webm');
     formData.append('language', language);
@@ -2004,6 +2004,23 @@ If the question is in English, reply in English.`;
       signal,
       timeout: 20000
     });
+    return res.data;
+  },
+
+  async adminVoiceGisTTS(text, language = 'en', signal = null) {
+    const res = await axios.post(
+      `${API_BASE}/admin/voice-gis/tts`,
+      { text, language },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Role': 'admin'
+        },
+        responseType: 'blob',
+        signal,
+        timeout: 20000
+      }
+    );
     return res.data;
   },
 

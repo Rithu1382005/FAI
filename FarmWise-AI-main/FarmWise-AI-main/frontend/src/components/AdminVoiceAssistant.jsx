@@ -1,11 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Mic, MicOff, Send, Volume2, VolumeX, Sparkles,
-  Loader2, RotateCcw, MapPin, MessageSquare, Square
+  Loader2, RotateCcw, MapPin, MessageSquare, Square, RefreshCw
 } from 'lucide-react';
 import { api } from '../services/api';
 
 const EXAMPLE_COMMANDS = {
+  auto: [
+    "Show banana crops",
+    "வாழை பயிர் உள்ள பண்ணைகளை காட்டு",
+    "Endha village la banana disease adhigama irukku?",
+    "நோய் பாதிக்கப்பட்ட வாழை பண்ணைகளை காட்டு",
+    "Reset filters"
+  ],
   en: [
     "Show banana crops",
     "Show unhealthy banana crops",
@@ -23,12 +30,12 @@ const EXAMPLE_COMMANDS = {
 
 const STATE_LABELS = {
   IDLE: null,
-  LISTENING: 'Listening to your command...',
+  LISTENING: 'Listening to your command... (click Mic again to stop)',
   TRANSCRIBING: 'Converting speech to text (Whisper)...',
   UNDERSTANDING: 'Understanding your request...',
   FETCHING_DATA: 'Retrieving farm records...',
   APPLYING_MAP_FILTERS: 'Updating map filters...',
-  SPEAKING: 'Speaking response...',
+  SPEAKING: 'Speaking full response...',
   COMPLETED: null,
   ERROR: 'Error processing command'
 };
@@ -40,20 +47,41 @@ export default function AdminVoiceAssistant({
   onZoomTo
 }) {
   const [agentState, setAgentState] = useState('IDLE');
-  const [voiceLang, setVoiceLang] = useState('en'); // 'en' | 'ta'
+  const [voiceLang, setVoiceLang] = useState('auto'); // 'auto' | 'en' | 'ta'
   const [transcriptionProvider, setTranscriptionProvider] = useState(null);
+  const [ttsProvider, setTtsProvider] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Admin Voice GIS Assistant ready. Speak or type a command to filter crops, analyze disease hotspots, or zoom the map.'
+      text: 'Admin Voice GIS Assistant ready (Auto: English / தமிழ் / Tanglish). Speak or type a command.',
+      lang: 'en'
     }
   ]);
 
   const recognitionRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const abortControllerRef = useRef(null);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+
+  const cleanupAudio = () => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch (_) {}
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -66,41 +94,67 @@ export default function AdminVoiceAssistant({
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      cleanupAudio();
     };
   }, []);
 
   const stopSpeaking = () => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    cleanupAudio();
     if (agentState === 'SPEAKING') {
       setAgentState('COMPLETED');
     }
   };
 
-  const speakResponse = (text) => {
-    if (isMuted || !('speechSynthesis' in window) || !text) {
+  const speakWithBrowserFallback = (text, lang) => {
+    if (!('speechSynthesis' in window)) {
       setAgentState('COMPLETED');
       return;
     }
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = voiceLang === 'ta' ? 'ta-IN' : 'en-IN';
+      const isTa = lang === 'ta' || /[\u0b80-\u0bff]/.test(text);
+      utterance.lang = isTa ? 'ta-IN' : 'en-IN';
       const voices = window.speechSynthesis.getVoices() || [];
-      const preferred = voices.find((v) => v.lang?.toLowerCase().startsWith(voiceLang === 'ta' ? 'ta' : 'en'));
+      const preferred = voices.find((v) => v.lang?.toLowerCase().startsWith(isTa ? 'ta' : 'en'));
       if (preferred) utterance.voice = preferred;
-      utterance.rate = 1.02;
+      utterance.rate = 0.96;
       utterance.onstart = () => setAgentState('SPEAKING');
       utterance.onend = () => setAgentState('COMPLETED');
       utterance.onerror = () => setAgentState('COMPLETED');
+      setTtsProvider('Browser TTS');
       window.speechSynthesis.speak(utterance);
-    } catch (err) {
-      console.warn('TTS playback failed:', err);
+    } catch (_) {
       setAgentState('COMPLETED');
+    }
+  };
+
+  const speakResponse = async (text, lang = 'en', signal = null) => {
+    if (isMuted || !text) {
+      setAgentState('COMPLETED');
+      return;
+    }
+    cleanupAudio();
+    try {
+      setAgentState('SPEAKING');
+      const blob = await api.adminVoiceGisTTS(text, lang, signal);
+      const url = URL.createObjectURL(blob);
+      audioUrlRef.current = url;
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      setTtsProvider('Neural TTS');
+      audio.onended = () => {
+        cleanupAudio();
+        setAgentState('COMPLETED');
+      };
+      audio.onerror = () => {
+        cleanupAudio();
+        speakWithBrowserFallback(text, lang);
+      };
+      await audio.play();
+    } catch (err) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
+      speakWithBrowserFallback(text, lang);
     }
   };
 
@@ -143,16 +197,21 @@ export default function AdminVoiceAssistant({
         onZoomTo(res.zoom_target);
       }
 
-      const replyText = res.spoken_response || `Updated map with ${res.total_matches ?? 0} matching farms.`;
+      const displayText = res.display_text || res.spoken_response || `Updated map with ${res.total_matches ?? 0} matching farms.`;
+      const speechText = res.speech_text || displayText;
+      const responseLang = res.language || (voiceLang === 'ta' ? 'ta' : 'en');
+
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: replyText,
+          text: displayText,
+          speechText,
+          lang: responseLang,
           analytics: res.analytics_summary || null
         }
       ]);
-      speakResponse(replyText);
+      await speakResponse(speechText, responseLang, controller.signal);
     } catch (err) {
       if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
       const errMsg =
@@ -160,11 +219,11 @@ export default function AdminVoiceAssistant({
           ? 'Access denied: Administrator privileges are required.'
           : 'Could not process voice GIS query. Please try again.';
       setAgentState('ERROR');
-      setMessages((prev) => [...prev, { role: 'assistant', text: errMsg }]);
+      setMessages((prev) => [...prev, { role: 'assistant', text: errMsg, lang: 'en' }]);
     }
   };
 
-  const startWhisperFallback = async () => {
+  const startWhisperRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -180,14 +239,14 @@ export default function AdminVoiceAssistant({
         const blob = new Blob(chunks, { type: 'audio/webm' });
         if (blob.size === 0) {
           setAgentState('ERROR');
-          setMessages((prev) => [...prev, { role: 'assistant', text: 'No audio captured. Please try again.' }]);
+          setMessages((prev) => [...prev, { role: 'assistant', text: 'No audio captured. Please try again.', lang: 'en' }]);
           return;
         }
         setAgentState('TRANSCRIBING');
         try {
           const res = await api.adminVoiceGisTranscribe(blob, voiceLang);
           if (res?.transcript) {
-            await handleVoiceQuery(res.transcript, res.provider || 'Whisper Transcription');
+            await handleVoiceQuery(res.transcript, res.provider || 'Whisper (Groq)');
           } else {
             setAgentState('ERROR');
           }
@@ -195,7 +254,7 @@ export default function AdminVoiceAssistant({
           setAgentState('ERROR');
           setMessages((prev) => [
             ...prev,
-            { role: 'assistant', text: 'Whisper transcription failed. Please type your query below.' }
+            { role: 'assistant', text: 'Whisper transcription failed. Please type your query below.', lang: 'en' }
           ]);
         }
       };
@@ -204,12 +263,12 @@ export default function AdminVoiceAssistant({
       recorder.start();
       setTimeout(() => {
         if (recorder.state === 'recording') recorder.stop();
-      }, 6000);
+      }, 7000);
     } catch (err) {
       setAgentState('ERROR');
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: 'Microphone permission denied or unavailable. Please type your query.' }
+        { role: 'assistant', text: 'Microphone permission denied or unavailable. Please type your query.', lang: 'en' }
       ]);
     }
   };
@@ -221,15 +280,23 @@ export default function AdminVoiceAssistant({
       }
       if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
         mediaRecorderRef.current.stop();
+      } else {
+        setAgentState('IDLE');
       }
-      setAgentState('IDLE');
       return;
     }
 
     stopSpeaking();
+
+    // For Auto or Tamil mode, prefer Whisper (supports Tamil + English + Tanglish reliably)
+    if ((voiceLang === 'auto' || voiceLang === 'ta') && navigator.mediaDevices?.getUserMedia) {
+      startWhisperRecording();
+      return;
+    }
+
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      startWhisperFallback();
+      startWhisperRecording();
       return;
     }
 
@@ -248,7 +315,7 @@ export default function AdminVoiceAssistant({
       }
     };
     recognition.onerror = () => {
-      if (!gotResult) startWhisperFallback();
+      if (!gotResult) startWhisperRecording();
     };
     recognition.onend = () => {
       if (!gotResult && agentState === 'LISTENING') {
@@ -260,7 +327,7 @@ export default function AdminVoiceAssistant({
     try {
       recognition.start();
     } catch (_) {
-      startWhisperFallback();
+      startWhisperRecording();
     }
   };
 
@@ -286,9 +353,14 @@ export default function AdminVoiceAssistant({
                   {transcriptionProvider}
                 </span>
               )}
+              {ttsProvider && (
+                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200">
+                  {ttsProvider}
+                </span>
+              )}
             </h3>
             <p className="text-xs text-slate-300">
-              {STATE_LABELS[agentState] || 'Speak naturally to filter crops, analyze disease hotspots, or zoom the GIS map.'}
+              {STATE_LABELS[agentState] || 'Speak naturally in English, தமிழ், or Tanglish to filter crops, analyze hotspots, or zoom the map.'}
             </p>
           </div>
         </div>
@@ -300,6 +372,7 @@ export default function AdminVoiceAssistant({
             className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-white focus:outline-none cursor-pointer"
             title="Voice Language"
           >
+            <option value="auto" className="text-slate-900">Auto (EN / தமிழ்)</option>
             <option value="en" className="text-slate-900">English</option>
             <option value="ta" className="text-slate-900">தமிழ் (Tamil)</option>
           </select>
@@ -312,6 +385,16 @@ export default function AdminVoiceAssistant({
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>Stop</span>
+            </button>
+          )}
+
+          {lastAssistantMsg && agentState !== 'SPEAKING' && (
+            <button
+              onClick={() => speakResponse(lastAssistantMsg.speechText || lastAssistantMsg.text, lastAssistantMsg.lang || 'en')}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 transition-colors cursor-pointer"
+              title="Replay Last Response"
+            >
+              <RefreshCw className="w-4 h-4" />
             </button>
           )}
 
@@ -345,7 +428,7 @@ export default function AdminVoiceAssistant({
             }`}
           >
             {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            <span>{isListening ? 'Listening...' : 'Speak'}</span>
+            <span>{isListening ? 'Stop Mic' : 'Speak'}</span>
           </button>
         </div>
       </div>
@@ -364,7 +447,7 @@ export default function AdminVoiceAssistant({
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder='Try: "Show unhealthy banana crops" or "Find the village with the highest disease count"'
+            placeholder='Try: "Show unhealthy banana crops", "வாழை பயிர் காட்டு", or "Endha village la disease adhigam?"'
             className="w-full pl-9 pr-4 py-2 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
         </div>
@@ -380,7 +463,7 @@ export default function AdminVoiceAssistant({
 
       {/* Quick Example Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(EXAMPLE_COMMANDS[voiceLang] || EXAMPLE_COMMANDS.en).map((cmd) => (
+        {(EXAMPLE_COMMANDS[voiceLang] || EXAMPLE_COMMANDS.auto).map((cmd) => (
           <button
             key={cmd}
             type="button"

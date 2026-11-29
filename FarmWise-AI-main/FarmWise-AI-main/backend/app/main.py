@@ -757,43 +757,91 @@ def admin_fraud_analytics(_admin: str = Depends(require_admin)):
 
 
 # ---------------------------------------------------------
-# ADMIN VOICE — ENHANCED TAMIL/ENGLISH TRANSCRIPTION
+# ADMIN VOICE — ENHANCED TAMIL/ENGLISH TRANSCRIPTION & NEURAL TTS
 # ---------------------------------------------------------
 @app.post("/api/admin/voice-gis/transcribe")
 async def admin_voice_gis_transcribe_v2(
     audio: UploadFile = File(...),
-    language: str = Form("en"),
+    language: str = Form("auto"),
     _admin: str = Depends(require_admin),
 ):
-    """Admin-only Whisper multilingual transcription (English + Tamil) via Groq."""
+    """Admin-only Whisper multilingual transcription (Auto / English / Tamil) via Groq."""
     groq_api_key = os.getenv("GROQ_API_KEY")
     if not groq_api_key:
         raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured.")
     audio_bytes = await audio.read()
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Empty audio recording.")
-    # Normalize language code for Whisper
-    lang_code = language.strip().lower()[:2]
-    if lang_code not in ("en", "ta", "hi"):
-        lang_code = "en"
+    lang_norm = language.strip().lower()
+    data_payload: Dict[str, Any] = {
+        "model": "whisper-large-v3-turbo",
+        "response_format": "verbose_json",
+        "prompt": "Tamil and English agricultural GIS query. Crops: வாழை Banana, தென்னை Coconut, நெல் Paddy, கரும்பு Sugarcane, பருத்தி Cotton, Maize, Mango, Groundnut. Villages: Sivagiri, Allikulam, South Silukanpatti, Rayagiri, Vasudevanallur.",
+    }
+    if lang_norm in ("en", "ta", "hi"):
+        data_payload["language"] = lang_norm
     try:
         resp = requests.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {groq_api_key}"},
             files={"file": (audio.filename or "voice.webm", audio_bytes, audio.content_type or "audio/webm")},
-            data={"model": "whisper-large-v3-turbo", "language": lang_code, "response_format": "json"},
+            data=data_payload,
             timeout=18.0,
         )
         resp.raise_for_status()
         data = resp.json()
         text = data.get("text", "").strip()
+        detected_lang = data.get("language", lang_norm)
         if not text:
             raise HTTPException(status_code=422, detail="No speech detected in audio.")
-        return {"transcript": text, "provider": "Whisper (Groq)", "language": lang_code}
+        return {"transcript": text, "provider": "Whisper (Groq)", "language": detected_lang}
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Whisper transcription failed: {str(e)}")
+
+
+class AdminTTSRequest(BaseModel):
+    text: str
+    language: Optional[str] = "en"
+    rate: Optional[str] = "+0%"
+
+
+@app.post("/api/admin/voice-gis/tts")
+async def admin_voice_gis_tts(
+    payload: AdminTTSRequest,
+    _admin: str = Depends(require_admin),
+):
+    """Admin-only Neural TTS endpoint (ta-IN-PallaviNeural / en-IN-NeerjaNeural) via edge-tts."""
+    import io
+    from fastapi.responses import StreamingResponse
+    try:
+        import edge_tts
+    except ImportError:
+        raise HTTPException(status_code=503, detail="edge-tts is not installed on server.")
+
+    clean_text = (payload.text or "").strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    has_tamil = any("\u0b80" <= ch <= "\u0bff" for ch in clean_text)
+    is_tamil = (payload.language or "en").strip().lower().startswith("ta") or has_tamil
+    voice = "ta-IN-PallaviNeural" if is_tamil else "en-IN-NeerjaNeural"
+
+    try:
+        communicate = edge_tts.Communicate(clean_text, voice, rate=payload.rate or "+0%")
+        buf = io.BytesIO()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                buf.write(chunk["data"])
+        buf.seek(0)
+        if buf.getbuffer().nbytes == 0:
+            raise HTTPException(status_code=502, detail="Neural TTS returned empty audio.")
+        return StreamingResponse(buf, media_type="audio/mpeg")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Neural TTS failed: {str(e)}")
 
 # Mount Frontend static build if present
 frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"

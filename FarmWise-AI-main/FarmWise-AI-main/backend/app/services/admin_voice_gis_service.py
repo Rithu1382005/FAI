@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import uuid
+import requests
 from typing import Any, Dict, List, Optional
 
 from app.services.crop_monitoring_service import crop_monitoring_service
@@ -12,30 +14,34 @@ except ImportError:
     HAS_GENAI = False
 
 # ---------------------------------------------------------------------------
-# Tamil → English crop / health / geo keyword normalization map
+# Tamil & Tanglish → English crop / health / geo / intent normalization map
 # ---------------------------------------------------------------------------
 TAMIL_CROP_MAP = {
-    "வாழை": "Banana", "வாழை பயிர்": "Banana",
-    "தேங்காய்": "Coconut", "தேங்காய் மரம்": "Coconut",
+    "வாழை": "Banana", "வாழை பயிர்": "Banana", "வாழைப்பழம்": "Banana",
+    "தேங்காய்": "Coconut", "தென்னை": "Coconut", "தென்னை பயிர்": "Coconut",
     "நெல்": "Rice (Paddy)", "நெல் பயிர்": "Rice (Paddy)", "அரிசி": "Rice (Paddy)",
     "மக்காச்சோளம்": "Maize", "சோளம்": "Maize",
     "கரும்பு": "Sugarcane",
-    "கடலை": "Groundnut",
+    "கடலை": "Groundnut", "நிலக்கடலை": "Groundnut",
     "மாம்பழம்": "Mango", "மா": "Mango",
     "பருத்தி": "Diploid Cotton (Paruththi)",
-    "கசாவா": "Cassava",
-    "சூரியகாந்தி": "Marigold",
+    "கசாவா": "Cassava", "மரவள்ளி": "Cassava",
+    "சூரியகாந்தி": "Marigold", "சாமந்தி": "Marigold",
 }
 TAMIL_HEALTH_MAP = {
     "நோய் பாதிக்கப்பட்ட": "Critical",
+    "பாதிக்கப்பட்ட": "Critical",
     "ஆரோக்கியமற்ற": "Critical",
     "மோசமான": "Critical",
+    "தீவிர": "Critical",
     "நடுத்தர": "Moderate",
     "நடுத்தரமான": "Moderate",
     "ஆரோக்கியமான": "Healthy",
     "நல்ல": "Healthy",
+    "நோய் பாதிப்பு": "Critical",
     "நோய்": "Critical",
-    "நோய் உள்ள": "Critical",
+    "பூச்சி தாக்குதல்": "Critical",
+    "பூச்சி": "Critical",
 }
 TAMIL_VERIFICATION_MAP = {
     "சரிபார்க்கப்பட்ட": "Verified",
@@ -49,24 +55,34 @@ TAMIL_PRIORITY_MAP = {
     "நடுத்தர முன்னுரிமை": "Medium",
     "குறைந்த முன்னுரிமை": "Low",
 }
-TAMIL_INTENT_MAP = {
-    "காட்டு": "filter",
-    "தேடு": "filter",
-    "காண்பி": "filter",
-    "அதிக": "analytics",
-    "எத்தனை": "analytics",
-    "ஒப்பிடு": "compare",
-    "ஒப்பீடு": "compare",
-    "மீட்டமை": "reset",
-    "அனைத்தையும் நீக்கு": "reset",
+TANGLISH_MAP = {
+    "vazhai": "Banana", "valai": "Banana",
+    "thennai": "Coconut", "thengai": "Coconut",
+    "nel": "Rice (Paddy)", "paddy": "Rice (Paddy)",
+    "karumbu": "Sugarcane",
+    "kadalai": "Groundnut",
+    "paruthi": "Diploid Cotton (Paruththi)", "paruththi": "Diploid Cotton (Paruththi)",
+    "solam": "Maize", "makkacholam": "Maize",
+    "maampazham": "Mango",
+    "noi": "disease", "baadhippu": "affected", "badhippu": "affected",
+    "poochi": "pest",
+    "aarokiyamana": "healthy", "arokiyamana": "healthy",
+    "kaattu": "show", "kattu": "show", "kaattunga": "show",
+    "endha": "which", "entha": "which", "ethu": "which",
+    "adhigama": "highest", "adhigam": "highest", "romba": "highest",
+    "evlo": "count", "eththanai": "count",
+    "kiramam": "village", "gramam": "village",
+    "mattum": "only",
 }
 
 def _normalize_tamil(query: str) -> str:
-    """Replace known Tamil keywords with English equivalents for downstream parsing."""
+    """Replace known Tamil & Tanglish keywords with English equivalents for downstream parsing."""
     normalized = query
     for tamil, english in {**TAMIL_CROP_MAP, **TAMIL_HEALTH_MAP, **TAMIL_VERIFICATION_MAP, **TAMIL_PRIORITY_MAP}.items():
-        normalized = normalized.replace(tamil, english)
-    return normalized
+        normalized = normalized.replace(tamil, f" {english} ")
+    for tanglish, english in TANGLISH_MAP.items():
+        normalized = re.sub(rf"\b{re.escape(tanglish)}\b", english, normalized, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 DEFAULT_FILTERS = {
@@ -200,7 +216,7 @@ class AdminVoiceGISService:
             for opt in crops:
                 if opt and opt.lower() != "all" and re.search(rf"\b{re.escape(opt.lower())}\b", q):
                     compare_crops.append(opt)
-        elif any(kw in q for kw in ["highest disease", "most affected", "worst village", "top village", "which village"]):
+        elif any(kw in q for kw in ["highest", "most affected", "worst village", "top village", "which village", "which district", "அதிக", "எந்த"]):
             intent = "analytics"
         elif any(kw in q for kw in ["zoom", "focus", "fly to", "locate"]):
             intent = "zoom"
@@ -445,12 +461,17 @@ Return ONLY valid JSON with this exact schema:
                 )
 
         return {
+            "answer_id": str(uuid.uuid4()),
+            "language": "ta" if is_tamil else "en",
+            "display_text": spoken_response,
+            "speech_text": spoken_response,
+            "spoken_response": spoken_response,
             "intent": intent,
             "filters": filters,
             "zoom_target": zoom_target,
-            "spoken_response": spoken_response,
             "analytics_summary": analytics_summary,
             "total_matches": total_matches,
+            "tools_executed": ["get_available_filters", "filter_farms", "apply_admin_map_filters"] + (["get_village_statistics", "zoom_to_results"] if intent == "analytics" else []),
         }
 
 
