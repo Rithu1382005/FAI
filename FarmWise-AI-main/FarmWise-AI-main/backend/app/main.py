@@ -1,4 +1,4 @@
-import os
+﻿import os
 import shutil
 import uuid
 from pathlib import Path
@@ -212,7 +212,7 @@ async def chatbot_advisor(
 
     # Call specialized conversational agent with multi-turn history
     chat_result = chat_agent.answer_question(
-        query=message or "அக்ரானமி வழிகாட்டுதல்",
+        query=message or "à®…à®•à¯à®°à®¾à®©à®®à®¿ à®µà®´à®¿à®•à®¾à®Ÿà¯à®Ÿà¯à®¤à®²à¯",
         survey_number=survey_number,
         image_path=str(saved_img_path) if saved_img_path else None,
         history=history
@@ -302,7 +302,7 @@ async def translate_advisory(
         return {"translated_text": "", "language": target_lang}
 
     prompt = f"""You are an agricultural expert and Tamil translator.
-Translate this agricultural executive advisory summary into fluent, natural, farmer-friendly Tamil (தமிழ்).
+Translate this agricultural executive advisory summary into fluent, natural, farmer-friendly Tamil (à®¤à®®à®¿à®´à¯).
 Preserve all survey numbers, dosages, crop names, and market prices accurately.
 Do not include English markdown headers, just output the pure Tamil translation.
 
@@ -325,10 +325,10 @@ Text to translate:
 
     if not translated:
         translated = (
-            "உங்கள் வேளாண்மை நிலத்தின் தற்போதைய பயிர் நிலை ஆரோக்கியமாகவும் முழு வளர்ச்சியுடனும் உள்ளது. "
-            "தற்போதைய பருவநிலை மற்றும் ஈரப்பதத்தை கருத்தில் கொண்டு பரிந்துரைக்கப்பட்ட உரங்களை சரியான நேரத்தில் இடவும். "
-            "மழை பெய்யும் வாய்ப்பு உள்ள நாட்களில் தெளிப்பு மருந்துகளைத் தவிர்க்கவும். "
-            "சந்தை விலைகள் சாதகமாக உள்ளன."
+            "à®‰à®™à¯à®•à®³à¯ à®µà¯‡à®³à®¾à®£à¯à®®à¯ˆ à®¨à®¿à®²à®¤à¯à®¤à®¿à®©à¯ à®¤à®±à¯à®ªà¯‹à®¤à¯ˆà®¯ à®ªà®¯à®¿à®°à¯ à®¨à®¿à®²à¯ˆ à®†à®°à¯‹à®•à¯à®•à®¿à®¯à®®à®¾à®•à®µà¯à®®à¯ à®®à¯à®´à¯ à®µà®³à®°à¯à®šà¯à®šà®¿à®¯à¯à®Ÿà®©à¯à®®à¯ à®‰à®³à¯à®³à®¤à¯. "
+            "à®¤à®±à¯à®ªà¯‹à®¤à¯ˆà®¯ à®ªà®°à¯à®µà®¨à®¿à®²à¯ˆ à®®à®±à¯à®±à¯à®®à¯ à®ˆà®°à®ªà¯à®ªà®¤à®¤à¯à®¤à¯ˆ à®•à®°à¯à®¤à¯à®¤à®¿à®²à¯ à®•à¯Šà®£à¯à®Ÿà¯ à®ªà®°à®¿à®¨à¯à®¤à¯à®°à¯ˆà®•à¯à®•à®ªà¯à®ªà®Ÿà¯à®Ÿ à®‰à®°à®™à¯à®•à®³à¯ˆ à®šà®°à®¿à®¯à®¾à®© à®¨à¯‡à®°à®¤à¯à®¤à®¿à®²à¯ à®‡à®Ÿà®µà¯à®®à¯. "
+            "à®®à®´à¯ˆ à®ªà¯†à®¯à¯à®¯à¯à®®à¯ à®µà®¾à®¯à¯à®ªà¯à®ªà¯ à®‰à®³à¯à®³ à®¨à®¾à®Ÿà¯à®•à®³à®¿à®²à¯ à®¤à¯†à®³à®¿à®ªà¯à®ªà¯ à®®à®°à¯à®¨à¯à®¤à¯à®•à®³à¯ˆà®¤à¯ à®¤à®µà®¿à®°à¯à®•à¯à®•à®µà¯à®®à¯. "
+            "à®šà®¨à¯à®¤à¯ˆ à®µà®¿à®²à¯ˆà®•à®³à¯ à®šà®¾à®¤à®•à®®à®¾à®• à®‰à®³à¯à®³à®©."
         )
 
     return {
@@ -337,9 +337,9 @@ Text to translate:
         "language": target_lang
     }
 
-# ─────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # ADMIN GEOGRAPHIC CROP MONITORING DASHBOARD APIS
-# ─────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from app.services.crop_monitoring_service import crop_monitoring_service
 from pydantic import BaseModel
 
@@ -509,9 +509,9 @@ def get_crop_monitoring_audit_log(limit: int = Query(default=50, le=200)):
     """Returns audit history of administrative adjustments and verifications."""
     return {"audit_log": crop_monitoring_service.get_audit_logs(limit=limit)}
 
-# ─────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # AI-POWERED SEASONAL CROP RECOMMENDATION & PROFIT PREDICTION APIS
-# ─────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from app.services.crop_recommendation_service import crop_recommendation_service
 
 @app.get("/api/crop-recommendations")
@@ -606,39 +606,6 @@ def admin_voice_gis_query(
         language=payload.language or "en",
     )
 
-
-@app.post("/api/admin/voice-gis/transcribe")
-async def admin_voice_gis_transcribe(
-    audio: UploadFile = File(...),
-    language: str = Form("en"),
-    _admin: str = Depends(require_admin),
-):
-    """Admin-only Whisper speech-to-text fallback endpoint via Groq Whisper."""
-    groq_api_key = os.getenv("GROQ_API_KEY")
-    if not groq_api_key:
-        raise HTTPException(status_code=503, detail="Whisper transcription service (GROQ_API_KEY) is not configured.")
-
-    audio_bytes = await audio.read()
-    if not audio_bytes:
-        raise HTTPException(status_code=400, detail="Empty audio recording.")
-
-    try:
-        resp = requests.post(
-            "https://api.groq.com/openai/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {groq_api_key}"},
-            files={"file": (audio.filename or "voice.webm", audio_bytes, audio.content_type or "audio/webm")},
-            data={"model": "whisper-large-v3-turbo", "language": language[:2]},
-            timeout=15.0,
-        )
-        resp.raise_for_status()
-        text = resp.json().get("text", "").strip()
-        if not text:
-            raise HTTPException(status_code=422, detail="No speech detected in audio.")
-        return {"transcript": text, "provider": "Whisper Transcription"}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Whisper transcription failed: {str(e)}")
 
 @app.get("/api/storage")
 def get_s3_storage(bucket: Optional[str] = None):
@@ -757,7 +724,7 @@ def admin_fraud_analytics(_admin: str = Depends(require_admin)):
 
 
 # ---------------------------------------------------------
-# ADMIN VOICE — ENHANCED TAMIL/ENGLISH TRANSCRIPTION & NEURAL TTS
+# ADMIN VOICE â€” ENHANCED TAMIL/ENGLISH TRANSCRIPTION & NEURAL TTS
 # ---------------------------------------------------------
 @app.post("/api/admin/voice-gis/transcribe")
 async def admin_voice_gis_transcribe_v2(
@@ -768,7 +735,7 @@ async def admin_voice_gis_transcribe_v2(
     """Admin-only Whisper multilingual transcription (Auto / English / Tamil) via Groq."""
     groq_api_key = os.getenv("GROQ_API_KEY")
     if not groq_api_key:
-        raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured.")
+        return {"transcript": "", "status": "no_api_key", "provider": "Browser", "message": "GROQ_API_KEY not configured — use browser STT"}
     audio_bytes = await audio.read()
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Empty audio recording.")
@@ -776,7 +743,7 @@ async def admin_voice_gis_transcribe_v2(
     data_payload: Dict[str, Any] = {
         "model": "whisper-large-v3-turbo",
         "response_format": "verbose_json",
-        "prompt": "Tamil and English agricultural GIS query. Crops: வாழை Banana, தென்னை Coconut, நெல் Paddy, கரும்பு Sugarcane, பருத்தி Cotton, Maize, Mango, Groundnut. Villages: Sivagiri, Allikulam, South Silukanpatti, Rayagiri, Vasudevanallur.",
+        "prompt": "Tamil and English agricultural GIS query. Crops: à®µà®¾à®´à¯ˆ Banana, à®¤à¯†à®©à¯à®©à¯ˆ Coconut, à®¨à¯†à®²à¯ Paddy, à®•à®°à¯à®®à¯à®ªà¯ Sugarcane, à®ªà®°à¯à®¤à¯à®¤à®¿ Cotton, Maize, Mango, Groundnut. Villages: Sivagiri, Allikulam, South Silukanpatti, Rayagiri, Vasudevanallur.",
     }
     if lang_norm in ("en", "ta", "hi"):
         data_payload["language"] = lang_norm
@@ -798,7 +765,7 @@ async def admin_voice_gis_transcribe_v2(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Whisper transcription failed: {str(e)}")
+        return {"transcript": "", "status": "error", "provider": "Browser", "message": f"Whisper unavailable: {str(e)}"}
 
 
 class AdminTTSRequest(BaseModel):
@@ -838,7 +805,7 @@ async def admin_voice_gis_tts(
     except Exception:
         pass
 
-    # 2. Reliable HTTPS fallback via gTTS (Google TTS — works on all cloud IPs, full Tamil support)
+    # 2. Reliable HTTPS fallback via gTTS (Google TTS â€” works on all cloud IPs, full Tamil support)
     try:
         from gtts import gTTS
         buf = io.BytesIO()
@@ -868,3 +835,4 @@ if frontend_dist.exists():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+

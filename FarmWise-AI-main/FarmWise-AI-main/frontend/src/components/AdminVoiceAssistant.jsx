@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+﻿import React, { useState, useRef, useEffect } from 'react';
 import {
   Mic, MicOff, Send, Volume2, VolumeX, Sparkles,
   Loader2, RotateCcw, MapPin, MessageSquare, Square, RefreshCw
@@ -8,9 +8,9 @@ import { api } from '../services/api';
 const EXAMPLE_COMMANDS = {
   auto: [
     "Show banana crops",
-    "வாழை பயிர் உள்ள பண்ணைகளை காட்டு",
+    "à®µà®¾à®´à¯ˆ à®ªà®¯à®¿à®°à¯ à®‰à®³à¯à®³ à®ªà®£à¯à®£à¯ˆà®•à®³à¯ˆ à®•à®¾à®Ÿà¯à®Ÿà¯",
     "Endha village la banana disease adhigama irukku?",
-    "நோய் பாதிக்கப்பட்ட வாழை பண்ணைகளை காட்டு",
+    "à®¨à¯‹à®¯à¯ à®ªà®¾à®¤à®¿à®•à¯à®•à®ªà¯à®ªà®Ÿà¯à®Ÿ à®µà®¾à®´à¯ˆ à®ªà®£à¯à®£à¯ˆà®•à®³à¯ˆ à®•à®¾à®Ÿà¯à®Ÿà¯",
     "Reset filters"
   ],
   en: [
@@ -21,10 +21,10 @@ const EXAMPLE_COMMANDS = {
     "Reset filters"
   ],
   ta: [
-    "வாழை பயிர் உள்ள பண்ணைகளை காட்டு",
-    "நோய் பாதிக்கப்பட்ட வாழை பண்ணைகளை காட்டு",
-    "அதிக பாதிப்பு உள்ள கிராமங்கள் எவை?",
-    "அனைத்தையும் நீக்கு"
+    "à®µà®¾à®´à¯ˆ à®ªà®¯à®¿à®°à¯ à®‰à®³à¯à®³ à®ªà®£à¯à®£à¯ˆà®•à®³à¯ˆ à®•à®¾à®Ÿà¯à®Ÿà¯",
+    "à®¨à¯‹à®¯à¯ à®ªà®¾à®¤à®¿à®•à¯à®•à®ªà¯à®ªà®Ÿà¯à®Ÿ à®µà®¾à®´à¯ˆ à®ªà®£à¯à®£à¯ˆà®•à®³à¯ˆ à®•à®¾à®Ÿà¯à®Ÿà¯",
+    "à®…à®¤à®¿à®• à®ªà®¾à®¤à®¿à®ªà¯à®ªà¯ à®‰à®³à¯à®³ à®•à®¿à®°à®¾à®®à®™à¯à®•à®³à¯ à®Žà®µà¯ˆ?",
+    "à®…à®©à¯ˆà®¤à¯à®¤à¯ˆà®¯à¯à®®à¯ à®¨à¯€à®•à¯à®•à¯"
   ]
 };
 
@@ -55,7 +55,7 @@ export default function AdminVoiceAssistant({
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Admin Voice GIS Assistant ready (Auto: English / தமிழ் / Tanglish). Speak or type a command.',
+      text: 'Admin Voice GIS Assistant ready (Auto: English / à®¤à®®à®¿à®´à¯ / Tanglish). Speak or type a command.',
       lang: 'en'
     }
   ]);
@@ -238,24 +238,44 @@ export default function AdminVoiceAssistant({
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunks, { type: 'audio/webm' });
         if (blob.size === 0) {
-          setAgentState('ERROR');
           setMessages((prev) => [...prev, { role: 'assistant', text: 'No audio captured. Please try again.', lang: 'en' }]);
+          setAgentState('IDLE');
           return;
         }
         setAgentState('TRANSCRIBING');
+        let whisperSucceeded = false;
         try {
           const res = await api.adminVoiceGisTranscribe(blob, voiceLang);
-          if (res?.transcript) {
-            await handleVoiceQuery(res.transcript, res.provider || 'Whisper (Groq)');
-          } else {
-            setAgentState('ERROR');
+          if (res && res.transcript && res.transcript.trim()) {
+            whisperSucceeded = true;
+            await handleVoiceQuery(res.transcript.trim(), res.provider || 'Whisper (Groq)');
+            return;
           }
-        } catch (err) {
-          setAgentState('ERROR');
-          setMessages((prev) => [
-            ...prev,
-            { role: 'assistant', text: 'Whisper transcription failed. Please type your query below.', lang: 'en' }
-          ]);
+          // Whisper returned empty / no_api_key — fall through to browser STT
+        } catch (_whisperErr) {
+          // Network error — fall through to browser STT
+        }
+        if (!whisperSucceeded) {
+          // Browser STT fallback
+          const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRecognitionAPI) {
+            setAgentState('LISTENING');
+            setMessages((prev) => [...prev, { role: 'assistant', text: 'Using browser speech recognition. Speak now.', lang: 'en' }]);
+            const recognition = new SpeechRecognitionAPI();
+            recognition.lang = voiceLang === 'ta' ? 'ta-IN' : 'en-IN';
+            recognition.interimResults = false;
+            let gotFallbackResult = false;
+            recognition.onresult = (event) => {
+              const t = event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript;
+              if (t && t.trim()) { gotFallbackResult = true; handleVoiceQuery(t.trim(), 'Browser STT'); }
+            };
+            recognition.onerror = () => { if (!gotFallbackResult) setAgentState('IDLE'); };
+            recognition.onend = () => { if (!gotFallbackResult) setAgentState('IDLE'); };
+            recognition.start();
+          } else {
+            setMessages((prev) => [...prev, { role: 'assistant', text: 'Voice recognition unavailable. Please type your query.', lang: 'en' }]);
+            setAgentState('IDLE');
+          }
         }
       };
 
@@ -360,7 +380,7 @@ export default function AdminVoiceAssistant({
               )}
             </h3>
             <p className="text-xs text-slate-300">
-              {STATE_LABELS[agentState] || 'Speak naturally in English, தமிழ், or Tanglish to filter crops, analyze hotspots, or zoom the map.'}
+              {STATE_LABELS[agentState] || 'Speak naturally in English, à®¤à®®à®¿à®´à¯, or Tanglish to filter crops, analyze hotspots, or zoom the map.'}
             </p>
           </div>
         </div>
@@ -372,9 +392,9 @@ export default function AdminVoiceAssistant({
             className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-white focus:outline-none cursor-pointer"
             title="Voice Language"
           >
-            <option value="auto" className="text-slate-900">Auto (EN / தமிழ்)</option>
+            <option value="auto" className="text-slate-900">Auto (EN / à®¤à®®à®¿à®´à¯)</option>
             <option value="en" className="text-slate-900">English</option>
-            <option value="ta" className="text-slate-900">தமிழ் (Tamil)</option>
+            <option value="ta" className="text-slate-900">à®¤à®®à®¿à®´à¯ (Tamil)</option>
           </select>
 
           {agentState === 'SPEAKING' && (
@@ -447,7 +467,7 @@ export default function AdminVoiceAssistant({
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder='Try: "Show unhealthy banana crops", "வாழை பயிர் காட்டு", or "Endha village la disease adhigam?"'
+            placeholder='Try: "Show unhealthy banana crops", "à®µà®¾à®´à¯ˆ à®ªà®¯à®¿à®°à¯ à®•à®¾à®Ÿà¯à®Ÿà¯", or "Endha village la disease adhigam?"'
             className="w-full pl-9 pr-4 py-2 rounded-xl bg-white/10 border border-white/15 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
         </div>
@@ -485,3 +505,4 @@ export default function AdminVoiceAssistant({
     </div>
   );
 }
+
