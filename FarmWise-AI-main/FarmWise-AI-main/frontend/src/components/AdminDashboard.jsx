@@ -11,6 +11,7 @@ import AdminStatsOverview from './AdminStatsOverview';
 import AdminRecordTable from './AdminRecordTable';
 import AdminRecordDetailModal from './AdminRecordDetailModal';
 import AdminVoiceAssistant from './AdminVoiceAssistant';
+import AdminAnalyticsDashboard from './AdminAnalyticsDashboard';
 
 export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
   // State for Filters
@@ -299,6 +300,9 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
 
           <AdminStatsOverview overviewData={overviewData} />
         </div>
+
+        {/* 4. Admin Intelligence & Anti-Fraud Analytics Dashboard */}
+        <AdminAnalyticsDashboard />
 
         {/* 5. Crop Record Management Table */}
         <div className="space-y-2">

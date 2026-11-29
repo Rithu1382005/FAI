@@ -11,6 +11,63 @@ try:
 except ImportError:
     HAS_GENAI = False
 
+# ---------------------------------------------------------------------------
+# Tamil → English crop / health / geo keyword normalization map
+# ---------------------------------------------------------------------------
+TAMIL_CROP_MAP = {
+    "வாழை": "Banana", "வாழை பயிர்": "Banana",
+    "தேங்காய்": "Coconut", "தேங்காய் மரம்": "Coconut",
+    "நெல்": "Rice (Paddy)", "நெல் பயிர்": "Rice (Paddy)", "அரிசி": "Rice (Paddy)",
+    "மக்காச்சோளம்": "Maize", "சோளம்": "Maize",
+    "கரும்பு": "Sugarcane",
+    "கடலை": "Groundnut",
+    "மாம்பழம்": "Mango", "மா": "Mango",
+    "பருத்தி": "Diploid Cotton (Paruththi)",
+    "கசாவா": "Cassava",
+    "சூரியகாந்தி": "Marigold",
+}
+TAMIL_HEALTH_MAP = {
+    "நோய் பாதிக்கப்பட்ட": "Critical",
+    "ஆரோக்கியமற்ற": "Critical",
+    "மோசமான": "Critical",
+    "நடுத்தர": "Moderate",
+    "நடுத்தரமான": "Moderate",
+    "ஆரோக்கியமான": "Healthy",
+    "நல்ல": "Healthy",
+    "நோய்": "Critical",
+    "நோய் உள்ள": "Critical",
+}
+TAMIL_VERIFICATION_MAP = {
+    "சரிபார்க்கப்பட்ட": "Verified",
+    "சரிபார்க்கப்படாத": "Not Verified",
+    "நிராகரிக்கப்பட்ட": "Rejected",
+}
+TAMIL_PRIORITY_MAP = {
+    "அதிக முன்னுரிமை": "High",
+    "அதிக ஆபத்து": "High",
+    "உயர் முன்னுரிமை": "High",
+    "நடுத்தர முன்னுரிமை": "Medium",
+    "குறைந்த முன்னுரிமை": "Low",
+}
+TAMIL_INTENT_MAP = {
+    "காட்டு": "filter",
+    "தேடு": "filter",
+    "காண்பி": "filter",
+    "அதிக": "analytics",
+    "எத்தனை": "analytics",
+    "ஒப்பிடு": "compare",
+    "ஒப்பீடு": "compare",
+    "மீட்டமை": "reset",
+    "அனைத்தையும் நீக்கு": "reset",
+}
+
+def _normalize_tamil(query: str) -> str:
+    """Replace known Tamil keywords with English equivalents for downstream parsing."""
+    normalized = query
+    for tamil, english in {**TAMIL_CROP_MAP, **TAMIL_HEALTH_MAP, **TAMIL_VERIFICATION_MAP, **TAMIL_PRIORITY_MAP}.items():
+        normalized = normalized.replace(tamil, english)
+    return normalized
+
 
 DEFAULT_FILTERS = {
     "district": "ALL",
@@ -235,9 +292,12 @@ Return ONLY valid JSON with this exact schema:
         if current_filters:
             curr.update({k: v for k, v in current_filters.items() if k in DEFAULT_FILTERS})
 
-        parsed = self._llm_parse(query, curr, filter_options, history or [])
+        # Normalize Tamil keywords before parsing
+        normalized_query = _normalize_tamil(query)
+
+        parsed = self._llm_parse(normalized_query, curr, filter_options, history or [])
         if not parsed:
-            parsed = self._deterministic_parse(query, curr, filter_options)
+            parsed = self._deterministic_parse(normalized_query, curr, filter_options)
 
         filters = parsed["filters"]
         intent = parsed.get("intent", "filter")

@@ -5,14 +5,21 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 
-const EXAMPLE_COMMANDS = [
-  "Show banana crops",
-  "Show unhealthy banana crops",
-  "Show critical cotton farms",
-  "Find the village with the highest disease count",
-  "Compare banana and cotton crop health",
-  "Reset filters"
-];
+const EXAMPLE_COMMANDS = {
+  en: [
+    "Show banana crops",
+    "Show unhealthy banana crops",
+    "Find the village with the highest disease count",
+    "Compare banana and cotton crop health",
+    "Reset filters"
+  ],
+  ta: [
+    "வாழை பயிர் உள்ள பண்ணைகளை காட்டு",
+    "நோய் பாதிக்கப்பட்ட வாழை பண்ணைகளை காட்டு",
+    "அதிக பாதிப்பு உள்ள கிராமங்கள் எவை?",
+    "அனைத்தையும் நீக்கு"
+  ]
+};
 
 const STATE_LABELS = {
   IDLE: null,
@@ -33,6 +40,7 @@ export default function AdminVoiceAssistant({
   onZoomTo
 }) {
   const [agentState, setAgentState] = useState('IDLE');
+  const [voiceLang, setVoiceLang] = useState('en'); // 'en' | 'ta'
   const [transcriptionProvider, setTranscriptionProvider] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -81,7 +89,10 @@ export default function AdminVoiceAssistant({
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-IN';
+      utterance.lang = voiceLang === 'ta' ? 'ta-IN' : 'en-IN';
+      const voices = window.speechSynthesis.getVoices() || [];
+      const preferred = voices.find((v) => v.lang?.toLowerCase().startsWith(voiceLang === 'ta' ? 'ta' : 'en'));
+      if (preferred) utterance.voice = preferred;
       utterance.rate = 1.02;
       utterance.onstart = () => setAgentState('SPEAKING');
       utterance.onend = () => setAgentState('COMPLETED');
@@ -174,7 +185,7 @@ export default function AdminVoiceAssistant({
         }
         setAgentState('TRANSCRIBING');
         try {
-          const res = await api.adminVoiceGisTranscribe(blob, 'en');
+          const res = await api.adminVoiceGisTranscribe(blob, voiceLang);
           if (res?.transcript) {
             await handleVoiceQuery(res.transcript, res.provider || 'Whisper Transcription');
           } else {
@@ -223,7 +234,7 @@ export default function AdminVoiceAssistant({
     }
 
     const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN';
+    recognition.lang = voiceLang === 'ta' ? 'ta-IN' : 'en-IN';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -283,6 +294,16 @@ export default function AdminVoiceAssistant({
         </div>
 
         <div className="flex items-center gap-2">
+          <select
+            value={voiceLang}
+            onChange={(e) => setVoiceLang(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-white focus:outline-none cursor-pointer"
+            title="Voice Language"
+          >
+            <option value="en" className="text-slate-900">English</option>
+            <option value="ta" className="text-slate-900">தமிழ் (Tamil)</option>
+          </select>
+
           {agentState === 'SPEAKING' && (
             <button
               onClick={stopSpeaking}
@@ -359,7 +380,7 @@ export default function AdminVoiceAssistant({
 
       {/* Quick Example Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {EXAMPLE_COMMANDS.map((cmd) => (
+        {(EXAMPLE_COMMANDS[voiceLang] || EXAMPLE_COMMANDS.en).map((cmd) => (
           <button
             key={cmd}
             type="button"

@@ -2004,5 +2004,22 @@ If the question is in English, reply in English.`;
       timeout: 20000
     });
     return res.data;
+  },
+
+  // ─── ADMIN-ONLY ANALYTICS & ANTI-FRAUD APIS ───
+  async getAdminAnalyticsSummary() {
+    const res = await axios.get(`${API_BASE}/admin/analytics/summary`, {
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 15000
+    });
+    return res.data;
+  },
+
+  async getAdminFraudAnalytics() {
+    const res = await axios.get(`${API_BASE}/admin/fraud/analytics`, {
+      headers: { 'X-User-Role': 'admin' },
+      timeout: 10000
+    });
+    return res.data;
   }
 };

@@ -643,6 +643,156 @@ def get_s3_storage(bucket: Optional[str] = None):
     """Returns the list of files stored in AWS S3 with temporary viewing links."""
     return aws_service.list_storage_objects(bucket_name=bucket)
 
+
+# ---------------------------------------------------------
+# ADMIN ANALYTICS APIS
+# ---------------------------------------------------------
+from app.services.admin_analytics_service import (
+    get_full_analytics_summary, get_farm_statistics, get_crop_distribution,
+    get_health_distribution, get_verification_distribution, get_top_critical_villages,
+    get_crop_health_matrix, get_geographic_distribution, get_disease_distribution,
+    get_priority_distribution,
+)
+
+@app.get("/api/admin/analytics/summary")
+def admin_analytics_summary(_admin: str = Depends(require_admin)):
+    """Full admin analytics summary from real dataset."""
+    return get_full_analytics_summary()
+
+@app.get("/api/admin/analytics/farms")
+def admin_analytics_farms(_admin: str = Depends(require_admin)):
+    return get_farm_statistics()
+
+@app.get("/api/admin/analytics/crops")
+def admin_analytics_crops(_admin: str = Depends(require_admin)):
+    return {"crop_distribution": get_crop_distribution()}
+
+@app.get("/api/admin/analytics/health")
+def admin_analytics_health(_admin: str = Depends(require_admin)):
+    return {"health_distribution": get_health_distribution()}
+
+@app.get("/api/admin/analytics/geographic")
+def admin_analytics_geographic(group_by: str = Query(default="village"), _admin: str = Depends(require_admin)):
+    return {"data": get_geographic_distribution(group_by), "group_by": group_by}
+
+@app.get("/api/admin/analytics/critical-villages")
+def admin_analytics_critical_villages(limit: int = Query(default=10), _admin: str = Depends(require_admin)):
+    return {"villages": get_top_critical_villages(limit)}
+
+@app.get("/api/admin/analytics/crop-health-matrix")
+def admin_analytics_crop_health_matrix(_admin: str = Depends(require_admin)):
+    return {"matrix": get_crop_health_matrix()}
+
+@app.get("/api/admin/analytics/diseases")
+def admin_analytics_diseases(_admin: str = Depends(require_admin)):
+    return {"disease_distribution": get_disease_distribution()}
+
+
+# ---------------------------------------------------------
+# ADMIN FRAUD & VERIFICATION APIS
+# ---------------------------------------------------------
+from app.services.admin_fraud_service import (
+    create_verification_session, validate_gps, verify_image,
+    compute_combined_risk, get_fraud_analytics, _SESSIONS,
+)
+from pydantic import BaseModel as _BaseModel
+
+class VerificationSessionRequest(_BaseModel):
+    farm_id: str
+    user_id: str
+
+class GPSValidationRequest(_BaseModel):
+    session_id: str
+    lat: float
+    lng: float
+    accuracy: float
+    client_timestamp: float
+    farm_id: str
+
+@app.post("/api/admin/verification/session")
+def admin_create_verification_session(payload: VerificationSessionRequest, _admin: str = Depends(require_admin)):
+    """Create a secure verification session with nonce."""
+    return create_verification_session(farm_id=payload.farm_id, user_id=payload.user_id)
+
+@app.post("/api/admin/verification/gps")
+def admin_validate_gps(payload: GPSValidationRequest, _admin: str = Depends(require_admin)):
+    """Validate GPS evidence for a verification session."""
+    return validate_gps(
+        session_id=payload.session_id,
+        lat=payload.lat, lng=payload.lng,
+        accuracy=payload.accuracy,
+        client_timestamp=payload.client_timestamp,
+        farm_id=payload.farm_id,
+    )
+
+@app.post("/api/admin/verification/image")
+async def admin_verify_image(
+    session_id: str = Form(...),
+    farm_id: str = Form(...),
+    declared_crop: Optional[str] = Form(default=None),
+    image: UploadFile = File(...),
+    _admin: str = Depends(require_admin),
+):
+    """Verify image for duplicates, pHash similarity, and file integrity."""
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Empty image upload.")
+    gps_res = _SESSIONS.get(session_id, {}).get("gps_evidence")
+    img_result = verify_image(session_id=session_id, image_bytes=image_bytes,
+                              farm_id=farm_id, declared_crop=declared_crop)
+    gps_result = _SESSIONS.get(session_id, {}).get("gps_evidence") and {
+        "signals": [], "risk_score": 0
+    }
+    combined = compute_combined_risk(gps_result, img_result)
+    if session_id in _SESSIONS:
+        _SESSIONS[session_id]["risk_result"] = combined
+    return {"image_result": img_result, "combined_risk": combined}
+
+@app.get("/api/admin/fraud/analytics")
+def admin_fraud_analytics(_admin: str = Depends(require_admin)):
+    """Fraud detection analytics from verification sessions."""
+    return get_fraud_analytics()
+
+
+# ---------------------------------------------------------
+# ADMIN VOICE — ENHANCED TAMIL/ENGLISH TRANSCRIPTION
+# ---------------------------------------------------------
+@app.post("/api/admin/voice-gis/transcribe")
+async def admin_voice_gis_transcribe_v2(
+    audio: UploadFile = File(...),
+    language: str = Form("en"),
+    _admin: str = Depends(require_admin),
+):
+    """Admin-only Whisper multilingual transcription (English + Tamil) via Groq."""
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    if not groq_api_key:
+        raise HTTPException(status_code=503, detail="GROQ_API_KEY is not configured.")
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio recording.")
+    # Normalize language code for Whisper
+    lang_code = language.strip().lower()[:2]
+    if lang_code not in ("en", "ta", "hi"):
+        lang_code = "en"
+    try:
+        resp = requests.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {groq_api_key}"},
+            files={"file": (audio.filename or "voice.webm", audio_bytes, audio.content_type or "audio/webm")},
+            data={"model": "whisper-large-v3-turbo", "language": lang_code, "response_format": "json"},
+            timeout=18.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        text = data.get("text", "").strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="No speech detected in audio.")
+        return {"transcript": text, "provider": "Whisper (Groq)", "language": lang_code}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Whisper transcription failed: {str(e)}")
+
 # Mount Frontend static build if present
 frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if frontend_dist.exists():
