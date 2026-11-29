@@ -6,9 +6,14 @@ import { Layers, ZoomIn, ZoomOut, RotateCcw, Eye, ShieldCheck, AlertCircle, Spar
 
 // Create custom crop symbol icon with emoji, status color badge, and shadow
 // Green: Healthy, Yellow: Moderate, Red: Critical, Orange: Not Verified, Dark red: Disease Detected
-function createCropMarkerIcon(emoji, statusColor, isSelected) {
-  const borderStyle = isSelected ? 'border: 3px solid #facc15; transform: scale(1.3); z-index: 1000;' : 'border: 2px solid white;';
-  const displayEmoji = emoji || '🌱';
+function createCropMarkerIcon(emoji, statusColor, isSelected, zoom = 13) {
+  const size = isSelected ? 38 : zoom >= 14 ? 32 : zoom >= 12 ? 22 : 14;
+  const fontSize = isSelected ? 18 : zoom >= 14 ? 15 : zoom >= 12 ? 11 : 8;
+  const borderWidth = isSelected ? 3 : zoom >= 12 ? 2 : 1;
+  const borderStyle = isSelected
+    ? `border: ${borderWidth}px solid #facc15; transform: scale(1.2); z-index: 1000;`
+    : `border: ${borderWidth}px solid rgba(255,255,255,0.9);`;
+  const displayEmoji = zoom >= 12 || isSelected ? (emoji || '🌱') : '';
   const bgColor = statusColor || '#10b981';
 
   return new L.DivIcon({
@@ -16,14 +21,14 @@ function createCropMarkerIcon(emoji, statusColor, isSelected) {
     html: `
       <div style="
         background-color: ${bgColor};
-        width: 34px;
-        height: 34px;
+        width: ${size}px;
+        height: ${size}px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.45);
-        font-size: 16px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+        font-size: ${fontSize}px;
         line-height: 1;
         transition: all 0.2s ease;
         ${borderStyle}
@@ -31,9 +36,9 @@ function createCropMarkerIcon(emoji, statusColor, isSelected) {
         <span style="display:inline-block; user-select:none;">${displayEmoji}</span>
       </div>
     `,
-    iconSize: [34, 34],
-    iconAnchor: [17, 34],
-    popupAnchor: [0, -32]
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size],
+    popupAnchor: [0, -size]
   });
 }
 
