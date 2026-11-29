@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Override Tailwind's font-sans to include Tamil support */
+@theme {
+  --font-sans: "Inter", "Noto Sans Tamil", "Latha", ui-sans-serif, system-ui, sans-serif;
+}
+
 @layer base {
   :root {
     --primary: #15803d;
@@ -7,13 +12,24 @@
     --primary-dark: #14532d;
     --earth: #92400e;
     --earth-light: #fef3c7;
+    /* Tamil-safe font stack */
+    --font-tamil: "Noto Sans Tamil", "Latha", "TAU Saroja", "MuktaMalar", sans-serif;
+    --font-latin: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-stack: var(--font-latin), var(--font-tamil);
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased font-sans;
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-family: var(--font-stack);
     margin: 0;
     padding: 0;
     min-height: 100vh;
+  }
+
+  /* Ensure Tamil script renders with Noto Sans Tamil everywhere */
+  :lang(ta), [lang="ta"], .tamil-text {
+    font-family: var(--font-tamil);
+    font-feature-settings: normal;
   }
 
   #root {
