@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Mic, MicOff, Send, Volume2, VolumeX, Sparkles,
-  Loader2, RotateCcw, MapPin, MessageSquare
+  Loader2, RotateCcw, MapPin, MessageSquare, Square
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -14,14 +14,26 @@ const EXAMPLE_COMMANDS = [
   "Reset filters"
 ];
 
+const STATE_LABELS = {
+  IDLE: null,
+  LISTENING: 'Listening to your command...',
+  TRANSCRIBING: 'Converting speech to text (Whisper)...',
+  UNDERSTANDING: 'Understanding your request...',
+  FETCHING_DATA: 'Retrieving farm records...',
+  APPLYING_MAP_FILTERS: 'Updating map filters...',
+  SPEAKING: 'Speaking response...',
+  COMPLETED: null,
+  ERROR: 'Error processing command'
+};
+
 export default function AdminVoiceAssistant({
   currentFilters,
   onApplyFilters,
   onResetFilters,
   onZoomTo
 }) {
-  const [isListening, setIsListening] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [agentState, setAgentState] = useState('IDLE');
+  const [transcriptionProvider, setTranscriptionProvider] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState([
@@ -32,11 +44,19 @@ export default function AdminVoiceAssistant({
   ]);
 
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch (_) {}
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch (_) {}
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
       }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -44,27 +64,53 @@ export default function AdminVoiceAssistant({
     };
   }, []);
 
+  const stopSpeaking = () => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (agentState === 'SPEAKING') {
+      setAgentState('COMPLETED');
+    }
+  };
+
   const speakResponse = (text) => {
-    if (isMuted || !('speechSynthesis' in window) || !text) return;
+    if (isMuted || !('speechSynthesis' in window) || !text) {
+      setAgentState('COMPLETED');
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'en-IN';
       utterance.rate = 1.02;
+      utterance.onstart = () => setAgentState('SPEAKING');
+      utterance.onend = () => setAgentState('COMPLETED');
+      utterance.onerror = () => setAgentState('COMPLETED');
       window.speechSynthesis.speak(utterance);
     } catch (err) {
       console.warn('TTS playback failed:', err);
+      setAgentState('COMPLETED');
     }
   };
 
-  const handleVoiceQuery = async (queryText) => {
+  const handleVoiceQuery = async (queryText, providerLabel = null) => {
     const trimmed = (queryText || '').trim();
-    if (!trimmed || isProcessing) return;
+    if (!trimmed) {
+      setAgentState('ERROR');
+      return;
+    }
 
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    if (providerLabel) setTranscriptionProvider(providerLabel);
     setInputText('');
     const updatedMessages = [...messages, { role: 'user', text: trimmed }];
     setMessages(updatedMessages);
-    setIsProcessing(true);
+    setAgentState('UNDERSTANDING');
 
     try {
       const historyPayload = updatedMessages.slice(-6).map((m) => ({
@@ -72,8 +118,10 @@ export default function AdminVoiceAssistant({
         content: m.text
       }));
 
-      const res = await api.adminVoiceGisQuery(trimmed, currentFilters, historyPayload);
+      setAgentState('FETCHING_DATA');
+      const res = await api.adminVoiceGisQuery(trimmed, currentFilters, historyPayload, controller.signal);
 
+      setAgentState('APPLYING_MAP_FILTERS');
       if (res.intent === 'reset') {
         onResetFilters();
       } else if (res.filters) {
@@ -95,29 +143,82 @@ export default function AdminVoiceAssistant({
       ]);
       speakResponse(replyText);
     } catch (err) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
       const errMsg =
         err?.response?.status === 403
           ? 'Access denied: Administrator privileges are required.'
           : 'Could not process voice GIS query. Please try again.';
+      setAgentState('ERROR');
       setMessages((prev) => [...prev, { role: 'assistant', text: errMsg }]);
-    } finally {
-      setIsProcessing(false);
+    }
+  };
+
+  const startWhisperFallback = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        if (blob.size === 0) {
+          setAgentState('ERROR');
+          setMessages((prev) => [...prev, { role: 'assistant', text: 'No audio captured. Please try again.' }]);
+          return;
+        }
+        setAgentState('TRANSCRIBING');
+        try {
+          const res = await api.adminVoiceGisTranscribe(blob, 'en');
+          if (res?.transcript) {
+            await handleVoiceQuery(res.transcript, res.provider || 'Whisper Transcription');
+          } else {
+            setAgentState('ERROR');
+          }
+        } catch (err) {
+          setAgentState('ERROR');
+          setMessages((prev) => [
+            ...prev,
+            { role: 'assistant', text: 'Whisper transcription failed. Please type your query below.' }
+          ]);
+        }
+      };
+
+      setAgentState('LISTENING');
+      recorder.start();
+      setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 6000);
+    } catch (err) {
+      setAgentState('ERROR');
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: 'Microphone permission denied or unavailable. Please type your query.' }
+      ]);
     }
   };
 
   const toggleListening = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: 'Speech recognition is not supported in this browser. Please type your query below.' }
-      ]);
+    if (agentState === 'LISTENING') {
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch (_) {}
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+      setAgentState('IDLE');
       return;
     }
 
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
+    stopSpeaking();
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      startWhisperFallback();
       return;
     }
 
@@ -126,20 +227,34 @@ export default function AdminVoiceAssistant({
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
-    recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
-    recognition.onerror = () => setIsListening(false);
+    let gotResult = false;
+    recognition.onstart = () => setAgentState('LISTENING');
     recognition.onresult = (event) => {
       const transcript = event.results?.[0]?.[0]?.transcript;
-      if (transcript) {
-        handleVoiceQuery(transcript);
+      if (transcript && transcript.trim()) {
+        gotResult = true;
+        handleVoiceQuery(transcript, 'Browser Speech Recognition');
+      }
+    };
+    recognition.onerror = () => {
+      if (!gotResult) startWhisperFallback();
+    };
+    recognition.onend = () => {
+      if (!gotResult && agentState === 'LISTENING') {
+        setAgentState('IDLE');
       }
     };
 
     recognitionRef.current = recognition;
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (_) {
+      startWhisperFallback();
+    }
   };
 
+  const isListening = agentState === 'LISTENING';
+  const isBusy = ['TRANSCRIBING', 'UNDERSTANDING', 'FETCHING_DATA', 'APPLYING_MAP_FILTERS'].includes(agentState);
   const lastAssistantMsg = [...messages].reverse().find((m) => m.role === 'assistant');
 
   return (
@@ -150,22 +265,38 @@ export default function AdminVoiceAssistant({
             <Sparkles className="w-5 h-5 text-emerald-300" />
           </div>
           <div>
-            <h3 className="text-sm font-bold tracking-tight flex items-center gap-2">
+            <h3 className="text-sm font-bold tracking-tight flex items-center gap-2 flex-wrap">
               <span>Admin Voice AI GIS Assistant</span>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                 Admin Only
               </span>
+              {transcriptionProvider && (
+                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
+                  {transcriptionProvider}
+                </span>
+              )}
             </h3>
             <p className="text-xs text-slate-300">
-              Speak naturally to filter crops, analyze disease hotspots, or zoom the GIS map.
+              {STATE_LABELS[agentState] || 'Speak naturally to filter crops, analyze disease hotspots, or zoom the GIS map.'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          {agentState === 'SPEAKING' && (
+            <button
+              onClick={stopSpeaking}
+              className="px-2.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Stop Speaking"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Stop</span>
+            </button>
+          )}
+
           <button
             onClick={() => {
-              if (!isMuted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+              if (!isMuted) stopSpeaking();
               setIsMuted((prev) => !prev);
             }}
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 transition-colors cursor-pointer"
@@ -185,7 +316,7 @@ export default function AdminVoiceAssistant({
 
           <button
             onClick={toggleListening}
-            disabled={isProcessing}
+            disabled={isBusy}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
               isListening
                 ? 'bg-rose-500 hover:bg-rose-600 text-white animate-pulse shadow-lg shadow-rose-500/30'
@@ -202,7 +333,7 @@ export default function AdminVoiceAssistant({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleVoiceQuery(inputText);
+          handleVoiceQuery(inputText, 'Text Input');
         }}
         className="flex items-center gap-2"
       >
@@ -218,10 +349,10 @@ export default function AdminVoiceAssistant({
         </div>
         <button
           type="submit"
-          disabled={isProcessing || !inputText.trim()}
+          disabled={isBusy || !inputText.trim()}
           className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
         >
-          {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           <span>Ask</span>
         </button>
       </form>
@@ -232,7 +363,7 @@ export default function AdminVoiceAssistant({
           <button
             key={cmd}
             type="button"
-            onClick={() => handleVoiceQuery(cmd)}
+            onClick={() => handleVoiceQuery(cmd, 'Quick Command')}
             className="text-[11px] px-2.5 py-1 rounded-full bg-white/10 hover:bg-emerald-500/25 border border-white/10 text-slate-200 transition-colors cursor-pointer"
           >
             {cmd}

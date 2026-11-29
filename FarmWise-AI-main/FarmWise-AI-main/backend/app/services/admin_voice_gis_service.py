@@ -45,6 +45,29 @@ class AdminVoiceGISService:
     ) -> Dict[str, Any]:
         q = query.lower().strip()
 
+        # Check for remove filter
+        if any(kw in q for kw in ["remove ", "clear the ", "without "]):
+            new_filters = dict(current_filters or DEFAULT_FILTERS)
+            if "health" in q or "unhealthy" in q or "critical" in q:
+                new_filters["health"] = "ALL"
+            if "crop" in q:
+                new_filters["crop"] = "ALL"
+            if "district" in q:
+                new_filters["district"] = "ALL"
+            if "village" in q:
+                new_filters["village"] = "ALL"
+            if "priority" in q or "alert" in q:
+                new_filters["priority"] = "ALL"
+            if "verification" in q or "verified" in q:
+                new_filters["verification"] = "ALL"
+            return {
+                "intent": "REMOVE_FILTER",
+                "filters": new_filters,
+                "reset": False,
+                "zoom_to_results": True,
+                "compare_crops": [],
+            }
+
         # Check for reset / clear
         if any(kw in q for kw in ["reset filter", "clear filter", "show all crops", "show everything", "reset map"]):
             return {

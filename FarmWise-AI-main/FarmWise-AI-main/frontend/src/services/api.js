@@ -1971,7 +1971,7 @@ If the question is in English, reply in English.`;
   },
 
   // ─── ADMIN-ONLY VOICE AI GIS ASSISTANT ───
-  async adminVoiceGisQuery(query, currentFilters = {}, history = []) {
+  async adminVoiceGisQuery(query, currentFilters = {}, history = [], signal = null) {
     const res = await axios.post(
       `${API_BASE}/admin/voice-gis/query`,
       {
@@ -1984,9 +1984,25 @@ If the question is in English, reply in English.`;
           'Content-Type': 'application/json',
           'X-User-Role': 'admin'
         },
+        signal,
         timeout: 15000
       }
     );
+    return res.data;
+  },
+
+  async adminVoiceGisTranscribe(audioBlob, language = 'en', signal = null) {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, 'voice.webm');
+    formData.append('language', language);
+    const res = await axios.post(`${API_BASE}/admin/voice-gis/transcribe`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        'X-User-Role': 'admin'
+      },
+      signal,
+      timeout: 20000
+    });
     return res.data;
   }
 };

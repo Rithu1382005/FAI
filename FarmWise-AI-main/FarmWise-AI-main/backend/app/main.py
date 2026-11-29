@@ -584,8 +584,6 @@ def require_admin(x_user_role: Optional[str] = Header(default=None, alias="X-Use
             detail="Administrator privileges required to access Voice AI GIS Assistant."
         )
     return "admin"
-
-
 class AdminVoiceGISQueryRequest(BaseModel):
     query: str
     current_filters: Optional[Dict[str, str]] = None
@@ -605,6 +603,40 @@ def admin_voice_gis_query(
         current_filters=payload.current_filters,
         history=payload.history,
     )
+
+
+@app.post("/api/admin/voice-gis/transcribe")
+async def admin_voice_gis_transcribe(
+    audio: UploadFile = File(...),
+    language: str = Form("en"),
+    _admin: str = Depends(require_admin),
+):
+    """Admin-only Whisper speech-to-text fallback endpoint via Groq Whisper."""
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    if not groq_api_key:
+        raise HTTPException(status_code=503, detail="Whisper transcription service (GROQ_API_KEY) is not configured.")
+
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio recording.")
+
+    try:
+        resp = requests.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {groq_api_key}"},
+            files={"file": (audio.filename or "voice.webm", audio_bytes, audio.content_type or "audio/webm")},
+            data={"model": "whisper-large-v3-turbo", "language": language[:2]},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        text = resp.json().get("text", "").strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="No speech detected in audio.")
+        return {"transcript": text, "provider": "Whisper Transcription"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Whisper transcription failed: {str(e)}")
 
 @app.get("/api/storage")
 def get_s3_storage(bucket: Optional[str] = None):
