@@ -842,11 +842,6 @@ from app.services.admin_anomaly_service import (
     get_anomaly_summary,
     update_anomaly_status,
 )
-from app.services.admin_simulator_service import (
-    get_baseline,
-    run_simulation,
-    compare_scenarios,
-)
 
 class AnomalyStatusUpdateRequest(BaseModel):
     status: str
@@ -904,82 +899,6 @@ def admin_update_anomaly_status(
         return update_anomaly_status(anomaly_id, payload.status, payload.notes or "")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-
-
-# ---------------------------------------------------------
-# IMPACT SIMULATOR APIS
-# ---------------------------------------------------------
-
-class SimulatorBaselineRequest(BaseModel):
-    district: Optional[str] = None
-    taluk: Optional[str] = None
-    village: Optional[str] = None
-    crop: Optional[str] = None
-    disease: Optional[str] = None
-
-class SimulatorRunRequest(BaseModel):
-    baseline: Dict[str, Any]
-    disease_change_pct: float = 0.0
-    health_change_pct: float = 0.0
-    survey_change_pct: float = 0.0
-    verification_change_pct: float = 0.0
-    scenario_name: str = "Custom Scenario"
-    scenario_description: str = ""
-
-class SimulatorCompareRequest(BaseModel):
-    scenarios: List[Dict[str, Any]]
-
-@app.post("/api/admin/simulator/baseline")
-def admin_simulator_baseline(
-    payload: SimulatorBaselineRequest,
-    _admin: str = Depends(require_admin),
-):
-    """Retrieve read-only baseline metrics for the simulator."""
-    return get_baseline(
-        district=payload.district,
-        taluk=payload.taluk,
-        village=payload.village,
-        crop=payload.crop,
-        disease=payload.disease,
-    )
-
-
-@app.post("/api/admin/simulator/run")
-def admin_simulator_run(
-    payload: SimulatorRunRequest,
-    _admin: str = Depends(require_admin),
-):
-    """Run deterministic simulation on provided baseline. Never writes to DB."""
-    # Validate parameter ranges
-    for field, val in [
-        ("disease_change_pct", payload.disease_change_pct),
-        ("health_change_pct", payload.health_change_pct),
-        ("survey_change_pct", payload.survey_change_pct),
-        ("verification_change_pct", payload.verification_change_pct),
-    ]:
-        if not (-100 <= val <= 1000):
-            raise HTTPException(status_code=400, detail=f"{field} must be between -100 and 1000.")
-
-    return run_simulation(
-        baseline=payload.baseline,
-        disease_change_pct=payload.disease_change_pct,
-        health_change_pct=payload.health_change_pct,
-        survey_change_pct=payload.survey_change_pct,
-        verification_change_pct=payload.verification_change_pct,
-        scenario_name=payload.scenario_name,
-        scenario_description=payload.scenario_description,
-    )
-
-
-@app.post("/api/admin/simulator/compare")
-def admin_simulator_compare(
-    payload: SimulatorCompareRequest,
-    _admin: str = Depends(require_admin),
-):
-    """Compare multiple simulation results against the same baseline."""
-    if len(payload.scenarios) > 10:
-        raise HTTPException(status_code=400, detail="Maximum 10 scenarios can be compared at once.")
-    return compare_scenarios(payload.scenarios)
 
 
 if __name__ == "__main__":

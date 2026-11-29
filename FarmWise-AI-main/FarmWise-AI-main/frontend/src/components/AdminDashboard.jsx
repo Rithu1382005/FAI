@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   MapPin, ShieldCheck, Filter, Layers, BarChart3, Database, 
   RotateCcw, Sparkles, RefreshCw, FileText, ArrowLeft, TrendingUp, AlertTriangle,
-  ShieldAlert, FlaskConical
+  ShieldAlert
 } from 'lucide-react';
 import { api } from '../services/api';
 import AdminFilterToolbar from './AdminFilterToolbar';
@@ -14,12 +14,10 @@ import AdminRecordDetailModal from './AdminRecordDetailModal';
 import AdminVoiceAssistant from './AdminVoiceAssistant';
 import AdminAnalyticsDashboard from './AdminAnalyticsDashboard';
 import AdminAnomalyDetector from './AdminAnomalyDetector';
-import AdminImpactSimulator from './AdminImpactSimulator';
 
 const ADMIN_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
   { id: 'anomaly', label: 'Anomaly Intelligence', icon: ShieldAlert },
-  { id: 'simulator', label: 'Impact Simulator', icon: FlaskConical },
 ];
 
 export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
@@ -263,8 +261,6 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
                     ${isActive
                       ? tab.id === 'anomaly'
                         ? 'border-red-500 text-red-600 bg-red-50/40'
-                        : tab.id === 'simulator'
-                        ? 'border-blue-500 text-blue-600 bg-blue-50/40'
                         : 'border-emerald-500 text-emerald-700 bg-emerald-50/40'
                       : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
                     }`}
@@ -280,9 +276,6 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
 
       {/* Anomaly Detector Tab */}
       {activeTab === 'anomaly' && <AdminAnomalyDetector />}
-
-      {/* Impact Simulator Tab */}
-      {activeTab === 'simulator' && <AdminImpactSimulator />}
 
       {/* Main Dashboard Tab */}
       {activeTab === 'dashboard' && (

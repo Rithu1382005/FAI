@@ -2068,32 +2068,4 @@ If the question is in English, reply in English.`;
     );
     return res.data;
   },
-
-  // ─── IMPACT SIMULATOR APIS ───
-  async getSimulatorBaseline(params = {}) {
-    const res = await axios.post(
-      `${API_BASE}/admin/simulator/baseline`,
-      params,
-      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
-    );
-    return res.data;
-  },
-
-  async runSimulation(payload = {}) {
-    const res = await axios.post(
-      `${API_BASE}/admin/simulator/run`,
-      payload,
-      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
-    );
-    return res.data;
-  },
-
-  async compareScenarios(scenarios = []) {
-    const res = await axios.post(
-      `${API_BASE}/admin/simulator/compare`,
-      { scenarios },
-      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
-    );
-    return res.data;
-  },
 };
