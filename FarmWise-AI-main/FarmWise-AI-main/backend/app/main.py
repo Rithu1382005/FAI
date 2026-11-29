@@ -812,13 +812,9 @@ async def admin_voice_gis_tts(
     payload: AdminTTSRequest,
     _admin: str = Depends(require_admin),
 ):
-    """Admin-only Neural TTS endpoint (ta-IN-PallaviNeural / en-IN-NeerjaNeural) via edge-tts."""
+    """Admin-only Tamil & English TTS endpoint (edge-tts primary, gTTS server fallback)."""
     import io
     from fastapi.responses import StreamingResponse
-    try:
-        import edge_tts
-    except ImportError:
-        raise HTTPException(status_code=503, detail="edge-tts is not installed on server.")
 
     clean_text = (payload.text or "").strip()
     if not clean_text:
@@ -828,20 +824,33 @@ async def admin_voice_gis_tts(
     is_tamil = (payload.language or "en").strip().lower().startswith("ta") or has_tamil
     voice = "ta-IN-PallaviNeural" if is_tamil else "en-IN-NeerjaNeural"
 
+    # 1. Try edge-tts (Microsoft Neural Voice)
     try:
+        import edge_tts
         communicate = edge_tts.Communicate(clean_text, voice, rate=payload.rate or "+0%")
         buf = io.BytesIO()
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 buf.write(chunk["data"])
         buf.seek(0)
-        if buf.getbuffer().nbytes == 0:
-            raise HTTPException(status_code=502, detail="Neural TTS returned empty audio.")
-        return StreamingResponse(buf, media_type="audio/mpeg")
-    except HTTPException:
-        raise
+        if buf.getbuffer().nbytes > 0:
+            return StreamingResponse(buf, media_type="audio/mpeg", headers={"X-TTS-Provider": "edge-tts"})
+    except Exception:
+        pass
+
+    # 2. Reliable HTTPS fallback via gTTS (Google TTS — works on all cloud IPs, full Tamil support)
+    try:
+        from gtts import gTTS
+        buf = io.BytesIO()
+        tts = gTTS(text=clean_text, lang="ta" if is_tamil else "en", tld="co.in")
+        tts.write_to_fp(buf)
+        buf.seek(0)
+        if buf.getbuffer().nbytes > 0:
+            return StreamingResponse(buf, media_type="audio/mpeg", headers={"X-TTS-Provider": "gTTS"})
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Neural TTS failed: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Tamil/English TTS failed: {str(e)}")
+
+    raise HTTPException(status_code=502, detail="TTS returned empty audio.")
 
 # Mount Frontend static build if present
 frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
