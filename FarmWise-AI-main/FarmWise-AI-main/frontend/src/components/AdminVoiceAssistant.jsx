@@ -130,7 +130,7 @@ export default function AdminVoiceAssistant({
       }));
 
       setAgentState('FETCHING_DATA');
-      const res = await api.adminVoiceGisQuery(trimmed, currentFilters, historyPayload, controller.signal);
+      const res = await api.adminVoiceGisQuery(trimmed, currentFilters, historyPayload, controller.signal, voiceLang);
 
       setAgentState('APPLYING_MAP_FILTERS');
       if (res.intent === 'reset') {

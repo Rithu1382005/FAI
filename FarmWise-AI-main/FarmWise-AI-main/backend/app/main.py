@@ -588,6 +588,7 @@ class AdminVoiceGISQueryRequest(BaseModel):
     query: str
     current_filters: Optional[Dict[str, str]] = None
     history: Optional[List[Dict[str, str]]] = None
+    language: Optional[str] = "en"
 
 
 @app.post("/api/admin/voice-gis/query")
@@ -602,6 +603,7 @@ def admin_voice_gis_query(
         query=payload.query.strip(),
         current_filters=payload.current_filters,
         history=payload.history,
+        language=payload.language or "en",
     )
 
 

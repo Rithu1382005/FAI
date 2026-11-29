@@ -285,12 +285,16 @@ Return ONLY valid JSON with this exact schema:
         query: str,
         current_filters: Optional[Dict[str, str]] = None,
         history: Optional[List[Dict[str, str]]] = None,
+        language: str = "en",
     ) -> Dict[str, Any]:
         crop_monitoring_service.initialize()
         filter_options = crop_monitoring_service.get_filter_options()
         curr = dict(DEFAULT_FILTERS)
         if current_filters:
             curr.update({k: v for k, v in current_filters.items() if k in DEFAULT_FILTERS})
+
+        has_tamil_script = any("\u0b80" <= ch <= "\u0bff" for ch in query)
+        is_tamil = (language or "en").strip().lower().startswith("ta") or has_tamil_script
 
         # Normalize Tamil keywords before parsing
         normalized_query = _normalize_tamil(query)
@@ -371,13 +375,24 @@ Return ONLY valid JSON with this exact schema:
                     "affected_count": stats["affected"],
                     "total_count": stats["total"],
                 }
-                spoken_response = (
-                    f"{top_village} has the highest affected count with {stats['affected']} "
-                    f"diseased or stressed farms out of {stats['total']} total farms. "
-                    f"I have zoomed the admin map into {top_village}."
-                )
+                if is_tamil:
+                    spoken_response = (
+                        f"{top_village} கிராமத்தில் அதிகபட்சமாக {stats['total']} பண்ணைகளில் "
+                        f"{stats['affected']} பண்ணைகள் நோய் அல்லது பாதிப்பில் உள்ளன. "
+                        f"வரைபடம் {top_village} பகுதிக்கு பெரிதாக்கப்பட்டுள்ளது."
+                    )
+                else:
+                    spoken_response = (
+                        f"{top_village} has the highest affected count with {stats['affected']} "
+                        f"diseased or stressed farms out of {stats['total']} total farms. "
+                        f"I have zoomed the admin map into {top_village}."
+                    )
             else:
-                spoken_response = "No matching farm records were found to analyze."
+                spoken_response = (
+                    "பொருந்தும் பண்ணை பதிவுகள் எதுவும் கிடைக்கவில்லை."
+                    if is_tamil
+                    else "No matching farm records were found to analyze."
+                )
 
         elif intent == "compare":
             crops_to_compare = parsed.get("compare_crops") or []
@@ -391,23 +406,43 @@ Return ONLY valid JSON with this exact schema:
                 comp_stats[c_name] = {"total": len(c_recs), "healthy": healthy, "critical": critical}
 
             analytics_summary = {"type": "crop_comparison", "crops": comp_stats}
-            parts = [
-                f"{name}: {st['total']} farms ({st['healthy']} healthy, {st['critical']} critical)"
-                for name, st in comp_stats.items()
-            ]
-            spoken_response = "Crop health comparison: " + "; ".join(parts) + "."
+            if is_tamil:
+                parts = [
+                    f"{name}: மொத்தம் {st['total']} பண்ணைகள் ({st['healthy']} ஆரோக்கியமானவை, {st['critical']} தீவிரமானவை)"
+                    for name, st in comp_stats.items()
+                ]
+                spoken_response = "பயிர் ஆரோக்கிய ஒப்பீடு: " + "; ".join(parts) + "."
+            else:
+                parts = [
+                    f"{name}: {st['total']} farms ({st['healthy']} healthy, {st['critical']} critical)"
+                    for name, st in comp_stats.items()
+                ]
+                spoken_response = "Crop health comparison: " + "; ".join(parts) + "."
 
         elif parsed.get("reset"):
-            spoken_response = f"All admin map filters have been reset. Showing all {total_matches} farm records."
+            spoken_response = (
+                f"அனைத்து வரைபட வடிப்பான்களும் மீட்டமைக்கப்பட்டன. மொத்தம் {total_matches} பண்ணைகள் காட்டப்படுகின்றன."
+                if is_tamil
+                else f"All admin map filters have been reset. Showing all {total_matches} farm records."
+            )
 
         else:
             active_desc = [f"{k}: {v}" for k, v in filters.items() if v != "ALL"]
             filter_text = ", ".join(active_desc) if active_desc else "all regions and crops"
             critical_count = sum(1 for r in filtered_records if r.get("health_status") == "Critical")
-            spoken_response = (
-                f"Showing {total_matches} farms matching {filter_text}. "
-                f"{critical_count} of these are in critical condition."
-            )
+            if is_tamil:
+                if total_matches == 0:
+                    spoken_response = "தேர்ந்தெடுக்கப்பட்ட வடிப்பான்களுக்கு பொருந்தும் பண்ணைகள் எதுவும் இல்லை."
+                else:
+                    spoken_response = (
+                        f"மொத்தம் {total_matches} பண்ணைகள் கண்டறியப்பட்டு வரைபடத்தில் காட்டப்படுகின்றன. "
+                        f"இதில் {critical_count} பண்ணைகள் தீவிர நிலையில் உள்ளன."
+                    )
+            else:
+                spoken_response = (
+                    f"Showing {total_matches} farms matching {filter_text}. "
+                    f"{critical_count} of these are in critical condition."
+                )
 
         return {
             "intent": intent,

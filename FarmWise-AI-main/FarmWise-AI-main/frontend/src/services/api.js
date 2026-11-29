@@ -1971,13 +1971,14 @@ If the question is in English, reply in English.`;
   },
 
   // ─── ADMIN-ONLY VOICE AI GIS ASSISTANT ───
-  async adminVoiceGisQuery(query, currentFilters = {}, history = [], signal = null) {
+  async adminVoiceGisQuery(query, currentFilters = {}, history = [], signal = null, language = 'en') {
     const res = await axios.post(
       `${API_BASE}/admin/voice-gis/query`,
       {
         query,
         current_filters: currentFilters,
-        history
+        history,
+        language
       },
       {
         headers: {
