@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
   MapPin, ShieldCheck, Filter, Layers, BarChart3, Database, 
-  RotateCcw, Sparkles, RefreshCw, FileText, ArrowLeft, TrendingUp, AlertTriangle 
+  RotateCcw, Sparkles, RefreshCw, FileText, ArrowLeft, TrendingUp, AlertTriangle,
+  ShieldAlert, FlaskConical
 } from 'lucide-react';
 import { api } from '../services/api';
 import AdminFilterToolbar from './AdminFilterToolbar';
@@ -12,8 +13,18 @@ import AdminRecordTable from './AdminRecordTable';
 import AdminRecordDetailModal from './AdminRecordDetailModal';
 import AdminVoiceAssistant from './AdminVoiceAssistant';
 import AdminAnalyticsDashboard from './AdminAnalyticsDashboard';
+import AdminAnomalyDetector from './AdminAnomalyDetector';
+import AdminImpactSimulator from './AdminImpactSimulator';
+
+const ADMIN_TABS = [
+  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+  { id: 'anomaly', label: 'Anomaly Intelligence', icon: ShieldAlert },
+  { id: 'simulator', label: 'Impact Simulator', icon: FlaskConical },
+];
 
 export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
+  const [activeTab, setActiveTab] = useState('dashboard');
+
   // State for Filters
   const [filterOptions, setFilterOptions] = useState({});
   const [selectedFilters, setSelectedFilters] = useState({
@@ -220,7 +231,7 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {isLoading && (
+            {isLoading && activeTab === 'dashboard' && (
               <span className="text-xs text-emerald-700 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200 font-medium">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                 <span>Syncing...</span>
@@ -237,8 +248,44 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
             </button>
           </div>
         </div>
+
+        {/* Tab Navigation */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex gap-1 pb-0 border-b border-slate-200 overflow-x-auto">
+            {ADMIN_TABS.map(tab => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all cursor-pointer -mb-px
+                    ${isActive
+                      ? tab.id === 'anomaly'
+                        ? 'border-red-500 text-red-600 bg-red-50/40'
+                        : tab.id === 'simulator'
+                        ? 'border-blue-500 text-blue-600 bg-blue-50/40'
+                        : 'border-emerald-500 text-emerald-700 bg-emerald-50/40'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+                    }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
+      {/* Anomaly Detector Tab */}
+      {activeTab === 'anomaly' && <AdminAnomalyDetector />}
+
+      {/* Impact Simulator Tab */}
+      {activeTab === 'simulator' && <AdminImpactSimulator />}
+
+      {/* Main Dashboard Tab */}
+      {activeTab === 'dashboard' && (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* 0. Admin-Only Voice AI GIS Assistant */}
         <AdminVoiceAssistant
@@ -326,6 +373,7 @@ export default function AdminDashboard({ onBackToFarmerView = () => {} }) {
           />
         </div>
       </div>
+      )}
 
       {/* Record Detail & Edit Verification Modal */}
       {detailModalRecord && (

@@ -2039,5 +2039,61 @@ If the question is in English, reply in English.`;
       timeout: 10000
     });
     return res.data;
-  }
+  },
+
+  // ─── ANOMALY DETECTOR APIS ───
+  async getAnomalySummary(params = {}) {
+    const res = await axios.get(`${API_BASE}/admin/anomaly/summary`, {
+      headers: { 'X-User-Role': 'admin' },
+      params,
+      timeout: 30000
+    });
+    return res.data;
+  },
+
+  async getAnomalyList(params = {}) {
+    const res = await axios.get(`${API_BASE}/admin/anomaly/list`, {
+      headers: { 'X-User-Role': 'admin' },
+      params,
+      timeout: 30000
+    });
+    return res.data;
+  },
+
+  async updateAnomalyStatus(anomalyId, status, notes = '') {
+    const res = await axios.post(
+      `${API_BASE}/admin/anomaly/${anomalyId}/status`,
+      { status, notes },
+      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    return res.data;
+  },
+
+  // ─── IMPACT SIMULATOR APIS ───
+  async getSimulatorBaseline(params = {}) {
+    const res = await axios.post(
+      `${API_BASE}/admin/simulator/baseline`,
+      params,
+      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
+    );
+    return res.data;
+  },
+
+  async runSimulation(payload = {}) {
+    const res = await axios.post(
+      `${API_BASE}/admin/simulator/run`,
+      payload,
+      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
+    );
+    return res.data;
+  },
+
+  async compareScenarios(scenarios = []) {
+    const res = await axios.post(
+      `${API_BASE}/admin/simulator/compare`,
+      { scenarios },
+      { headers: { 'X-User-Role': 'admin', 'Content-Type': 'application/json' }, timeout: 20000 }
+    );
+    return res.data;
+  },
 };
