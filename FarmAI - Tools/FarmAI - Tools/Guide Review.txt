@@ -1,0 +1,55 @@
+Review
+
+1. Database - DynamoDB ?? - check
+2. What RAG architecture ??
+3. User friendly simple for farmer UI & UX
+4. Whether lambda function store previous prompts - stateless?
+5. Keep chatbot in home page for easy access
+
+Findings
+
+1. We are using Amazon DynamoDB(AWS NoSQL)
+fai-tce-team06-runs: Stores multi-agent execution traces, planner DAG states, confidence scores, and per-step cost telemetry.
+fai-tce-team06-parcels: Ground-truth survey parcel records, coordinates, and crop metadata.
+fai-tce-team06-landrecords: Cadastral land registry records, patta numbers, land classification (Patta, Poromboke, etc.), and masked owner details.
+fai-tce-team06-refimages: Reference field photographs and multi-modal feature vector references.
+fai-tce-team06-advisory-chunks: Agronomic knowledge chunks for RAG queries.
+fai-tce-team06-chats: Conversational memory and history for the bilingual farmer chatbot.
+fai-tce-team06-cache: Mandi market prices and weather forecast cache.
+
+Amazon S3 storage
+fai-tce-team06-uploads: Farmer-uploaded field images.
+fai-tce-team06-geodata: Large Cadastral and FMB GeoJSON boundary files.
+fai-tce-team06-reports: Generated bilingual advisory PDF reports.
+
+2. RAG Architecture
+
+3. Yet to be updated
+
+4. "In the chatbot, are the previous prompts and following questions/answers related?"
+
+Yes, they are directly related and connected! In conversational AI, this is called Multi-Turn Context Resolution.
+
+FarmWise AI connects follow-up questions to previous turns in 3 ways:
+
+1. Follow-Up Expansion & Pronoun/Ellipsis Resolution
+
+Farmers often ask incomplete follow-up questions. For example:
+
+Turn 1 (User): "What fertilizer should I apply for Coconut?"
+(Bot): Recommends Urea 1.3 kg, SSP 2.0 kg, and MOP 2.0 kg per palm per year based on TNAU.
+Turn 2 (User): "When should I apply it?" or "எப்போது இட வேண்டும்?" or "What about dosage?"
+
+How the chatbot relates them: In agri-chatbot.ts and chat_agent.py, the chatbot inspects rawMessage. If it detects an interrogative follow-up (when, why, how, dosage, dose, எப்போது, எப்படி, அளவு) or a short query (
+≤
+6
+≤6 words), it merges the previous user turn with the new question:
+Effective Query
+=
+"What fertilizer should I apply for Coconut"
++
+"When should I apply it?"
+Effective Query="What fertilizer should I apply for Coconut"+"When should I apply it?"
+The RAG retriever and LLM know exactly which crop and topic the farmer is asking about without making them repeat the word "Coconut".
+
+5. Yet to be updated

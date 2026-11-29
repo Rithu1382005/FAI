@@ -1,0 +1,7 @@
+Yesterday I showcase my project and demo prototype to the evaluators
+
+They give feedback as follws
+
+1. Add mock data of soil for suggestions about fertilizer, dynamic soil based mock data for accurate advisory - like the farmers land (find by survey number) solis ph, quality , efficiency, anfd suggest the fertilizer and pesticides.
+2. now we are using Gemini model which gives generic answer relate to all farmers of all land we have to specific to Indian condition or short it to onlu tamilnadu, then only the advisory is more accurate to tamilnadu farmers (check whether Already achieved by using RAG get a trusted data from ICAR and TNAU)
+3. Data privacy for farmers,Security policy (Partially achieved using private AWS S3 private bucket and mask the farmer details) - Pending(how to share the data to the model with privacy)
